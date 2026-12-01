@@ -13,7 +13,7 @@ locals {
 
 module "scim_log_forwarder" {
   source  = "terraform-aws-modules/lambda/aws"
-  version = "8.13.0"
+  version = "8.13.3"
 
   function_name                = local.scim_log_forwarder_name
   description                  = "Copies SCIM CloudWatch log batches to the CloudTrail S3 bucket"
