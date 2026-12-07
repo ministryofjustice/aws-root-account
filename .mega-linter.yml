@@ -34,4 +34,6 @@ VALIDATE_ALL_CODEBASE: false
 LOG_LEVEL: INFO
 # Vendor file committed byte-for-byte; reformatting would break its pinned checksum.
 JSON_PRETTIER_FILTER_REGEX_EXCLUDE: "(modules/wiz-stackset/wiz-aws-standard\\.json|modules/cortex-stackset/cortex-aws-member\\.sanitised\\.json|modules/cortex-stackset/tests/rendered-member-template.*\\.json)"
+# Synthetic fixture kept in the vendor's own YAML layout so sanitise.py is tested on real-shaped input.
+YAML_PRETTIER_FILTER_REGEX_EXCLUDE: "(modules/cortex-stackset/upstream-check/tests/fixtures/.*\\.ya?ml)"
 TERRAFORM_TFLINT_UNSECURED_ENV_VARIABLES: [GITHUB_TOKEN]
