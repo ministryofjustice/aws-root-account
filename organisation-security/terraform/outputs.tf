@@ -28,3 +28,8 @@ output "cortex_target_ou_paths" {
   value       = one(module.cortex_stackset[*].cortex_target_ou_paths)
   description = "OU name paths Cortex Cloud is deployed to; null while none."
 }
+
+output "cortex_registration_role_arn" {
+  value       = one(module.cortex_registration_role[*].arn)
+  description = "Cortex Cloud registration role ARN (manual_details.role_arn); null while disabled."
+}

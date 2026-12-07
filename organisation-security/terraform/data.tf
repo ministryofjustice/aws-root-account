@@ -48,6 +48,6 @@ data "aws_iam_role" "wiz" {
 # Populated out-of-band; see modules/cortex-stackset/README.md for the JSON shape.
 # Only read while enabled: a secret without a value cannot be read.
 data "aws_secretsmanager_secret_version" "cortex_cloud_connector" {
-  count     = local.cortex_enabled ? 1 : 0
+  count     = local.cortex_connector_required ? 1 : 0
   secret_id = aws_secretsmanager_secret.cortex_cloud_connector.id
 }

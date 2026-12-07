@@ -11,10 +11,10 @@ resource "aws_secretsmanager_secret" "wiz_external_id" {
 
 # Cortex Cloud: connector values for the member-account StackSet. Populated
 # out-of-band (no secret_version here) with our generated ExternalID and the
-# identifiers from the Cortex setup JSON. Must match the management account's
-# cortex_cloud_connector when both are in use.
+# identifiers from the Cortex setup JSON. Read by the member-account StackSet
+# and the registration role in this account.
 resource "aws_secretsmanager_secret" "cortex_cloud_connector" {
   name        = "cortex_cloud_connector"
-  description = "Cortex Cloud AWS connector: our ExternalID and Palo Alto identifiers for the member-account StackSet"
+  description = "Cortex Cloud AWS connector: our ExternalID and Palo Alto identifiers for Cortex roles"
   tags        = local.tags_organisation_management
 }

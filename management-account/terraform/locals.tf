@@ -184,17 +184,4 @@ locals {
       component = "Security"
     }
   )
-
-  # Cortex Cloud (C156): registration role in the management account.
-  # OFF until Palo Alto confirms the registration role must live here (open
-  # question Q8). Discovery and organisation read only: no disk scanning, no
-  # scanner role and no Lambda in this account.
-  cortex_management_account_role_enabled = false
-
-  # Connector values from the cortex_cloud_connector secret (populated
-  # out-of-band, same JSON as organisation-security); null while disabled.
-  cortex_secret    = one(data.aws_secretsmanager_secret_version.cortex_cloud_connector[*].secret_string)
-  cortex_connector = local.cortex_secret == null ? null : sensitive(jsondecode(local.cortex_secret))
-  # Role names are not secret; only the ExternalID and Palo Alto identifiers are.
-  cortex_platform_role_name = local.cortex_management_account_role_enabled ? nonsensitive(lookup(local.cortex_connector, "platform_role_name", "CortexPlatformRole")) : "CortexPlatformRole"
 }

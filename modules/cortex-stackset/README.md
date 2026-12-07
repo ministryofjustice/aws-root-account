@@ -8,7 +8,12 @@ It is our own Terraform, not the vendor's one-click CloudFormation.
 Cortex can only see accounts in the OUs you list in
 `local.cortex_target_ou_paths` in `organisation-security/terraform/locals.tf`.
 The list is empty by default, so merging this code deploys nothing except an
-empty Secrets Manager secret in each root.
+empty Secrets Manager secret in organisation-security.
+
+Cortex is registered at organisation scope from organisation-security, not the
+management account. organisation-security gets its own `CortexPlatformRole`
+(native Terraform, see "Registration role" below). The management-account root
+is not changed.
 
 ## What it creates
 
@@ -44,9 +49,9 @@ REGISTRY 1.0.8, SERVERLESS 1.2.6):
 | --- | --- | --- |
 | `ReadOnlyAccess` on both roles | `ViewOnlyAccess` + `SecurityAudit` | Wiz parity: no S3 object, DynamoDB item or log event reads |
 | `AmazonSQSReadOnlyAccess`, `AmazonMemoryDBReadOnlyAccess` | not attached | Wiz parity; metadata is covered by `SecurityAudit` and discovery |
-| `AWSOrganizationsReadOnlyAccess` on members | management-account role only | Members do not enumerate the organisation |
+| `AWSOrganizationsReadOnlyAccess` on members | registration role in organisation-security only | Members do not enumerate the organisation |
 | `athena:GetNamedQuery` | removed | Returns saved query text; Wiz does not have it |
-| Lambda, custom resource, nested StackSet in the management account | none | Registration is done by hand in the Cortex console |
+| Roles, Lambda, custom resource and nested StackSet in the management account | none | Registration is from organisation-security, by hand in the Cortex console |
 | Vendor default ExternalID, shared by both roles | our own UUID, optional second UUID for the scanner role | The default was posted in Slack |
 | Role and policy names with a tenant suffix | fixed names | The suffix embeds an account ID |
 
@@ -87,15 +92,39 @@ cortex_target_ou_paths = [
 | Local | Root | Default | Effect |
 | --- | --- | --- | --- |
 | `cortex_registry_serverless_scanning_enabled` | organisation-security | `false` | Adds `CortexPlatformScannerRole` |
-| `cortex_management_account_role_enabled` | management-account | `false` | Adds `CortexPlatformRole` in the management account (discovery and organisation read only, no disk scanning) |
+| `cortex_registration_role_enabled` | organisation-security | `false` | Adds the registration role in organisation-security |
 
-The management-account role stays off until Palo Alto confirms whether the
-registration role has to be in the management account (open question Q8).
+### Registration role
+
+`cortex_registration_role_enabled = true` creates `CortexPlatformRole` in
+organisation-security itself (`iam-roles.tf`, terraform-aws-modules/iam
+`iam-role`). It has the same trust as the member roles (Palo Alto outpost role
+plus our ExternalID) and:
+
+- `ViewOnlyAccess`, `SecurityAudit` and the discovery actions, so Cortex can
+  also see organisation-security's own resources;
+- `AWSOrganizationsReadOnlyAccess`, so Cortex can list the organisation's
+  accounts and OUs. A delegated administrator has Organizations read access
+  (see the AWS guide on delegated administrators,
+  <https://docs.aws.amazon.com/organizations/latest/userguide/orgs_integrate_delegated_admin.html>).
+
+It has no disk scanning, no scanner role and no Lambda.
+
+This assumes Cortex accepts a delegated-administrator account as the
+organisation account, as Wiz does. Palo Alto has not confirmed this (open
+question Q8), and the Cortex AWS onboarding docs describe the management
+account. If the wizard rejects it, see the fallback in Step 4.
+
+organisation-security is in the Organisation Management OU. While the
+registration role is enabled, `Organisation Management` is added to the
+blocked OU paths, so the StackSet cannot try to create a second
+`CortexPlatformRole` in this account. The other accounts in that OU are then
+not covered by the StackSet.
 
 ### Secret format
 
-Both roots read a Secrets Manager secret named `cortex_cloud_connector`,
-populated by hand (not by Terraform). Use the same value in both accounts:
+organisation-security reads a Secrets Manager secret named
+`cortex_cloud_connector`, populated by hand (not by Terraform):
 
 ```json
 {
@@ -122,8 +151,7 @@ placeholders.
      is used. Do not use the IDs in the governance docx; one of them does not
      match the template.
    - Cortex console access with rights to add an AWS data source.
-   - Credentials that can write secrets in organisation-security (and in the
-     management account if that role is enabled).
+   - Credentials that can write secrets in organisation-security.
 2. Pick the pilot OU path(s). Start with one non-production OU you own.
 3. Check the template date. The callback URL in the 1 December template
    expires on Tuesday 8 December 2026 at 13:54 UTC. This deployment does not
@@ -136,10 +164,10 @@ placeholders.
 ### Step 1: merge the code with nothing enabled
 
 1. Merge this pull request with `cortex_target_ou_paths = []` and
-   `cortex_management_account_role_enabled = false`.
-2. Apply organisation-security, then management-account, through the usual
-   pipeline. Each plan should only add the empty `cortex_cloud_connector`
-   secret (plus the plan-role read permission in organisation-security).
+   `cortex_registration_role_enabled = false`.
+2. Apply organisation-security through the usual pipeline. The plan should
+   only add the empty `cortex_cloud_connector` secret and the plan-role
+   permission to read it. The management-account root is unchanged.
 
 ### Step 2: fill in the secret
 
@@ -153,17 +181,22 @@ placeholders.
      --secret-string file://connector.json
    ```
 
-4. If you will enable the management-account role, run the same command in
-   the management account.
-5. Delete the local file. Never post the ExternalID in Slack, Teams or email.
+4. Delete the local file. Never post the ExternalID in Slack, Teams or email.
 
-### Step 3: open the pilot OU
+### Step 3: create the registration role and open the pilot OU
 
-1. In a new pull request, add the pilot path(s) to `cortex_target_ou_paths`.
-2. Review the organisation-security plan. Expect one
-   `aws_cloudformation_stack_set` and one `aws_cloudformation_stack_set_instance`
-   per path, keyed by the OU path. Check that the template has only IAM roles
-   and managed policies, and that no other root changes.
+1. In a new pull request, set `cortex_registration_role_enabled = true` and add
+   the pilot path(s) to `cortex_target_ou_paths`. These can also be two
+   separate pull requests, registration role first.
+2. Review the organisation-security plan. Expect:
+   - the registration role, with its inline discovery policy and three managed
+     policy attachments;
+   - one `aws_cloudformation_stack_set`;
+   - one `aws_cloudformation_stack_set_instance` per path, keyed by the OU
+     path.
+
+   Check that the template has only IAM roles and managed policies, and that
+   no other root changes.
 3. Merge and apply. The pilot rollout does one account at a time and stops at
    the first failure.
 
@@ -172,20 +205,26 @@ placeholders.
 1. Open Settings, Data Sources, add AWS, and choose manual onboarding (the
    `manual_details` route, no CloudFormation, no Lambda).
 2. Enter:
-   - `role_arn`: `arn:aws:iam::<account>:role/CortexPlatformRole`;
+   - scope: organisation (limited to the pilot OUs if the wizard offers it);
+   - `account_id`: the organisation-security account ID (this is the
+     organisation account);
+   - `role_arn`: the `cortex_registration_role_arn` output of
+     organisation-security;
    - `external_id`: the UUID from Step 2;
-   - `outpost_scanner_role_arn`: only if the scanner role is enabled;
-   - `organization_id`, `account_id`, `account_name`: see below.
-3. Scope:
-   - Organisation scope expects the management account as the registration
-     account (per the Cortex AWS onboarding docs). That needs
-     `cortex_management_account_role_enabled = true`, applied in the
-     management-account root, with `account_id` set to the management account
-     and `organization_id` set to the root ID (`r-...`, to be confirmed by
-     Palo Alto).
-   - Without that role, register each pilot account at account scope instead,
-     using that account's ID and role ARN.
-4. Record the onboarding date and scope with the pilot notes.
+   - `organization_id`: the organisation root ID (`r-...`; Palo Alto to
+     confirm whether it should be the root ID or the `o-...` ID);
+   - `account_name`: a label such as "MoJ AWS Organisation";
+   - `outpost_scanner_role_arn`: only if the scanner role is enabled.
+3. Cortex should then find the member accounts and assume
+   `CortexPlatformRole` in each one that the StackSet has reached. Accounts
+   outside the listed OUs have no role, so Cortex cannot read them.
+4. Fallback, if the wizard rejects organisation-security because it is not the
+   management account, or organisation discovery fails: register each pilot
+   account at account scope instead, using that account's ID and
+   `arn:aws:iam::<account>:role/CortexPlatformRole`. Do not create a role in
+   the management account without a separate decision. Tell Palo Alto (Q8)
+   either way.
+5. Record the onboarding date and scope with the pilot notes.
 
 ### Step 5: verify
 
@@ -234,8 +273,8 @@ placeholders.
    and apply. The roles are deleted from that OU's accounts.
 3. Remove access everywhere: set `cortex_target_ou_paths = []` and apply. The
    stack instances and the StackSet are destroyed. Set
-   `cortex_management_account_role_enabled = false` and apply the
-   management-account root if it was enabled.
+   `cortex_registration_role_enabled = false` and apply to delete the
+   registration role.
 4. If the pipeline is unavailable: do step 1, then in organisation-security
    open CloudFormation, StackSets, `CortexCloudMemberAccountAccess` (as
    delegated administrator) and delete the stack instances for the affected

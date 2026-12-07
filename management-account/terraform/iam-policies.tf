@@ -433,16 +433,3 @@ data "aws_iam_policy_document" "enforce_mfa_use_policy" {
     }
   }
 }
-
-###########################
-# Cortex Cloud discovery  #
-###########################
-# Same read-only discovery actions as the member accounts (modules/cortex-stackset).
-resource "aws_iam_policy" "cortex_discovery" {
-  count = local.cortex_management_account_role_enabled ? 1 : 0
-
-  name        = "Cortex-DISCOVERY-Policy"
-  description = "Cortex Cloud asset discovery (read-only metadata)"
-  policy      = file("${path.module}/../../modules/cortex-stackset/policies/cortex-discovery.json")
-  tags        = local.tags_organisation_management
-}

@@ -262,9 +262,18 @@ locals {
   # Example: ["Platforms & Architecture/Modernisation Platform"]
   cortex_target_ou_paths = []
 
+  # Registration role in THIS account (organisation-security, the delegated
+  # administrator), used as the organisation account in the Cortex wizard.
+  # Discovery and Organizations read only; no disk scanning, no Lambda.
+  # Assumes Cortex accepts a delegated-admin account as Wiz does (not confirmed
+  # by Palo Alto). Off until enabled.
+  cortex_registration_role_enabled = false
+
   # Never targeted, directly or through a child path, until approved
-  # (OPG needs OPG IA/SIRO approval).
-  cortex_blocked_ou_paths = ["OPG"]
+  # (OPG needs OPG IA/SIRO approval). While the registration role exists,
+  # Organisation Management (which contains this account) is also blocked so
+  # the StackSet cannot create a second CortexPlatformRole here.
+  cortex_blocked_ou_paths = concat(["OPG"], local.cortex_registration_role_enabled ? ["Organisation Management"] : [])
 
   # CortexPlatformScannerRole for container registry and Lambda code scanning
   # (ECR image and Lambda code reads only). Off for the pilot.
@@ -272,8 +281,17 @@ locals {
 
   cortex_enabled = length(local.cortex_target_ou_paths) > 0
 
+  # The connector secret is read while either part is enabled.
+  cortex_connector_required = local.cortex_enabled || local.cortex_registration_role_enabled
+
   # Connector values from the cortex_cloud_connector secret (populated
   # out-of-band); null while disabled.
   cortex_secret    = one(data.aws_secretsmanager_secret_version.cortex_cloud_connector[*].secret_string)
   cortex_connector = local.cortex_secret == null ? null : sensitive(jsondecode(local.cortex_secret))
+
+  # Role names are not secret; only the ExternalID and Palo Alto identifiers are.
+  cortex_registration_role_name = local.cortex_registration_role_enabled ? nonsensitive(lookup(local.cortex_connector, "platform_role_name", "CortexPlatformRole")) : "CortexPlatformRole"
+
+  # Same read-only discovery actions as the member accounts.
+  cortex_discovery_actions = jsondecode(file("${path.module}/../../modules/cortex-stackset/policies/cortex-discovery.json")).Statement[0].Action
 }
