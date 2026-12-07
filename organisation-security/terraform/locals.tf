@@ -252,4 +252,50 @@ locals {
       component = "Security"
     }
   )
+
+  # Cortex Cloud (C156): member-account StackSet, modules/cortex-stackset.
+  # VISIBILITY: Cortex is deployed ONLY to the OU name paths listed here, one to
+  # three levels below the root, separated by "/". Each path includes its child
+  # OUs and any account that later joins them. Names are resolved to OU IDs at
+  # plan time, so no IDs are committed; a misspelt name fails the plan.
+  # Example of a nested path: "Platforms & Architecture/Modernisation Platform".
+  # Pilot decision (7 Dec 2026): Technology Services only.
+  cortex_target_ou_paths = ["Technology Services"]
+
+  # Deploys the member-account StackSet to the OUs above. Off until the
+  # cortex_cloud_connector secret has a value (the secret is created by this
+  # root, so the first apply must happen with this off).
+  cortex_member_access_enabled = false
+
+  # Registration role in THIS account (organisation-security, the delegated
+  # administrator), used as the organisation account in the Cortex wizard.
+  # Organizations read only, scoped to the target OUs where IAM allows; no
+  # access to this account's own resources, no disk scanning, no Lambda.
+  # Assumes Cortex accepts a delegated-admin account as Wiz does (not confirmed
+  # by Palo Alto). Off until enabled; needs member access enabled too.
+  cortex_registration_role_enabled = false
+
+  # Never targeted, directly or through a child path, until approved
+  # (OPG needs OPG IA/SIRO approval). While the registration role exists,
+  # Organisation Management (which contains this account) is also blocked so
+  # the StackSet cannot create a second CortexPlatformRole here.
+  cortex_blocked_ou_paths = concat(["OPG"], local.cortex_registration_role_enabled ? ["Organisation Management"] : [])
+
+  # CortexPlatformScannerRole for container registry and Lambda code scanning
+  # (ECR image and Lambda code reads only). Off for the pilot.
+  cortex_registry_serverless_scanning_enabled = false
+
+  cortex_enabled                   = local.cortex_member_access_enabled && length(local.cortex_target_ou_paths) > 0
+  cortex_registration_role_created = local.cortex_registration_role_enabled && local.cortex_enabled
+
+  # The connector secret is read while either part is enabled.
+  cortex_connector_required = local.cortex_enabled
+
+  # Connector values from the cortex_cloud_connector secret (populated
+  # out-of-band); null while disabled.
+  cortex_secret    = one(data.aws_secretsmanager_secret_version.cortex_cloud_connector[*].secret_string)
+  cortex_connector = local.cortex_secret == null ? null : sensitive(jsondecode(local.cortex_secret))
+
+  # Role names are not secret; only the ExternalID and Palo Alto identifiers are.
+  cortex_registration_role_name = local.cortex_registration_role_created ? nonsensitive(lookup(local.cortex_connector, "platform_role_name", "CortexPlatformRole")) : "CortexPlatformRole"
 }

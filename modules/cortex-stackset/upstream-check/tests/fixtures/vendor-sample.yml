@@ -1,0 +1,29 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Synthetic test fixture shaped like a Cortex onboarding template. All IDs are fake.
+Parameters:
+  OutpostAccountId:
+    Type: String
+    Default: '999999999999'
+    NoEcho: true
+  KmsAccountADS:
+    Type: String
+    Default: '888888888888'
+    NoEcho: true
+Resources:
+  CortexPlatformRole:
+    Type: AWS::IAM::Role
+  CortexPlatformCloudRoleStackSetMember:
+    Properties:
+      TemplateBody: !Sub '{"AWSTemplateFormatVersion": "2010-09-09", "Resources": {"CortexPlatformScannerRole": {"Type": "AWS::IAM::Role", "Properties": {"RoleName":
+        "${CortexPlatformScannerRoleName}-m-o-7777777777771", "AssumeRolePolicyDocument": {"Statement": [{"Principal": {"AWS": ["arn:aws:iam::777777777777:role/registry_scanner"]}}]}}},
+        "CortexADSPolicy": {"Type": "AWS::IAM::ManagedPolicy", "Properties": {"ManagedPolicyName": "Cortex-ADS-Policy-m-o-7777777777771", "PolicyDocument": {"Statement":
+        [{"Sid": "It''s quoted", "Resource": "arn:${AWS::Partition}:kms:*:${KmsAccountADS}:key/*"}]}}}}}'
+    Type: AWS::CloudFormation::StackSet
+  MyCustomResource:
+    Type: Custom::PublishRoleDetail
+    Properties:
+      UploadOutputUrl: >-
+        https://example.invalid/upload?X-Amz-Signature=abc
+      TemplateVersion:
+        ADS-agentless_disk_scanning: 1.1.12
+        DISCOVERY-assets_discovery: 1.2.0

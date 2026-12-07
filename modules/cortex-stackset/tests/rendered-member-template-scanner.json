@@ -1,0 +1,659 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Cortex XDR Cloud Role to set read permissions",
+  "Outputs": {
+    "CORTEXXDRARN": {
+      "Description": "Role ARN to configure within Cortex Platform Account Member Setup",
+      "Value": {
+        "Fn::GetAtt": [
+          "CortexPlatformRole",
+          "Arn"
+        ]
+      }
+    }
+  },
+  "Parameters": {
+    "CortexPlatformRoleName": {
+      "AllowedPattern": "[-_a-zA-Z0-9]+",
+      "Description": "Platform role name entered in Cortex",
+      "Type": "String"
+    },
+    "CortexPlatformScannerRoleName": {
+      "AllowedPattern": "[-_a-zA-Z0-9]+",
+      "Description": "Scanner role name entered in Cortex",
+      "Type": "String"
+    },
+    "ExternalID": {
+      "Description": "ExternalID entered in the Cortex onboarding wizard",
+      "MinLength": 1,
+      "NoEcho": true,
+      "Type": "String"
+    },
+    "KmsAccountADS": {
+      "AllowedPattern": "[0-9]{12}",
+      "Description": "identifiers.KmsAccountADS",
+      "NoEcho": true,
+      "Type": "String"
+    },
+    "OutpostAccountId": {
+      "AllowedPattern": "[0-9]{12}",
+      "Description": "identifiers.OutpostAccountId",
+      "NoEcho": true,
+      "Type": "String"
+    },
+    "OutpostRoleArn": {
+      "Description": "identifiers.OutpostRoleArn from the Cortex setup JSON",
+      "Type": "String"
+    },
+    "ScannerRoleArns": {
+      "Description": "identifiers.ScannerRoleArn from the Cortex setup JSON",
+      "Type": "CommaDelimitedList"
+    }
+  },
+  "Resources": {
+    "CortexADSPolicy": {
+      "Properties": {
+        "ManagedPolicyName": "Cortex-ADS-Policy",
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "ec2:ModifySnapshotAttribute"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "ec2:Add/userId": {
+                    "Fn::Sub": "${OutpostAccountId}"
+                  },
+                  "ec2:ResourceTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                }
+              ],
+              "Sid": "ModifySnapshotAttribute"
+            },
+            {
+              "Action": [
+                "ec2:DeleteSnapshot"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "ec2:ResourceTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                }
+              ],
+              "Sid": "DeleteSnapshot"
+            },
+            {
+              "Action": [
+                "ec2:CreateTags"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "ec2:CreateAction": [
+                    "CreateSnapshot",
+                    "CopySnapshot",
+                    "CreateSnapshots",
+                    "CopyImage"
+                  ]
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                }
+              ],
+              "Sid": "TagSnapshot"
+            },
+            {
+              "Action": [
+                "ec2:CreateSnapshot"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*:*:volume/*"
+                }
+              ],
+              "Sid": "CreateSnapshotAccessVolume"
+            },
+            {
+              "Action": [
+                "ec2:CreateSnapshot"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                }
+              ],
+              "Sid": "CreateSnapshot"
+            },
+            {
+              "Action": [
+                "ec2:CopySnapshot"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/snap-*"
+                }
+              ],
+              "Sid": "CopySnapshotSource"
+            },
+            {
+              "Action": [
+                "ec2:CopySnapshot"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/${!*}"
+                }
+              ],
+              "Sid": "CopySnapshotDestination"
+            },
+            {
+              "Action": [
+                "ec2:DescribeSnapshots"
+              ],
+              "Effect": "Allow",
+              "Resource": "*",
+              "Sid": "DescribeSnapshots"
+            },
+            {
+              "Action": [
+                "kms:DescribeKey",
+                "kms:GenerateDataKeyWithoutPlaintext"
+              ],
+              "Condition": {
+                "StringLike": {
+                  "kms:ViaService": "ec2.*.amazonaws.com"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:kms:*:${KmsAccountADS}:key/*"
+                }
+              ],
+              "Sid": "DescribeAndGenerateKeyWithoutPlaintext"
+            },
+            {
+              "Action": [
+                "kms:CreateGrant"
+              ],
+              "Condition": {
+                "Bool": {
+                  "kms:GrantIsForAWSResource": "true"
+                },
+                "ForAllValues:StringEquals": {
+                  "kms:GrantOperations": [
+                    "Decrypt",
+                    "Encrypt"
+                  ]
+                },
+                "StringLike": {
+                  "kms:ViaService": "ec2.*.amazonaws.com"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:kms:*:*:key/*"
+                }
+              ],
+              "Sid": "TargetKeyGrant"
+            },
+            {
+              "Action": [
+                "kms:CreateGrant"
+              ],
+              "Condition": {
+                "Bool": {
+                  "kms:GrantIsForAWSResource": "true"
+                },
+                "ForAllValues:StringEquals": {
+                  "kms:GrantOperations": [
+                    "Encrypt"
+                  ]
+                },
+                "StringLike": {
+                  "kms:ViaService": "ec2.*.amazonaws.com"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:kms:*:${KmsAccountADS}:key/*"
+                }
+              ],
+              "Sid": "ScanningKeyGrant"
+            },
+            {
+              "Action": [
+                "ec2:CreateSnapshots"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*:*:instance/*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*:*:volume/*"
+                }
+              ],
+              "Sid": "CreateSnapshotsAccessInstanceAndVolume"
+            },
+            {
+              "Action": [
+                "ec2:CreateSnapshots"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                }
+              ],
+              "Sid": "CreateSnapshotsAccessSnapshot"
+            },
+            {
+              "Action": [
+                "ec2:CopyImage"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::image/*"
+                }
+              ],
+              "Sid": "CopyImageAccessImage"
+            },
+            {
+              "Action": [
+                "ec2:CopyImage"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                }
+              ],
+              "Sid": "CopyImageAccessSnapshot"
+            },
+            {
+              "Action": [
+                "ec2:DescribeImages"
+              ],
+              "Effect": "Allow",
+              "Resource": "*",
+              "Sid": "DescribeImages"
+            },
+            {
+              "Action": [
+                "ec2:DeregisterImage"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "ec2:ResourceTag/managed_by": "paloaltonetworks"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::image/*"
+                }
+              ],
+              "Sid": "DeregisterImage"
+            },
+            {
+              "Action": [
+                "ec2:CreateTags"
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestTag/managed_by": "paloaltonetworks",
+                  "ec2:CreateAction": [
+                    "CopyImage"
+                  ]
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:*::image/*"
+                }
+              ],
+              "Sid": "TagImages"
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      },
+      "Type": "AWS::IAM::ManagedPolicy"
+    },
+    "CortexDISCOVERYPolicy": {
+      "Properties": {
+        "ManagedPolicyName": "Cortex-DISCOVERY-Policy",
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "apigateway:GET",
+                "appsync:GetApiCache",
+                "athena:GetCapacityReservation",
+                "athena:ListCapacityReservations",
+                "athena:ListDatabases",
+                "athena:ListDataCatalogs",
+                "athena:ListNamedQueries",
+                "backup:DescribeFramework",
+                "backup:DescribeReportPlan",
+                "backup:ListFrameworks",
+                "backup:ListReportPlans",
+                "backup:ListTags",
+                "batch:DescribeSchedulingPolicies",
+                "batch:ListSchedulingPolicies",
+                "bedrock-agentcore:GetAgentRuntime",
+                "bedrock-agentcore:GetAgentRuntimeEndpoint",
+                "bedrock-agentcore:GetCodeInterpreter",
+                "bedrock-agentcore:GetGateway",
+                "bedrock-agentcore:GetGatewayTarget",
+                "bedrock-agentcore:GetHarness",
+                "bedrock-agentcore:GetResourcePolicy",
+                "bedrock-agentcore:ListAgentRuntimeEndpoints",
+                "bedrock-agentcore:ListAgentRuntimeVersions",
+                "bedrock-agentcore:ListAgentRuntimes",
+                "bedrock-agentcore:ListCodeInterpreters",
+                "bedrock-agentcore:ListGatewayTargets",
+                "bedrock-agentcore:ListGateways",
+                "bedrock-agentcore:ListHarnesses",
+                "bedrock-agentcore:ListTagsForResource",
+                "cloudwatch:describeAlarms",
+                "codebuild:BatchGetReportGroups",
+                "codebuild:ListReportGroups",
+                "codedeploy:BatchGetApplications",
+                "codedeploy:GetDeploymentConfig",
+                "codedeploy:GetDeploymentGroup",
+                "codedeploy:ListApplications",
+                "codedeploy:ListDeploymentConfigs",
+                "codedeploy:ListDeploymentGroups",
+                "codedeploy:ListTagsForResource",
+                "comprehend:ListEntityRecognizers",
+                "comprehend:ListTagsForResource",
+                "comprehendmedical:ListEntitiesDetectionV2Jobs",
+                "config:DescribeAggregationAuthorizations",
+                "connect-campaigns:DescribeCampaign",
+                "connect-campaigns:ListCampaigns",
+                "controltower:GetLandingZone",
+                "controltower:ListLandingZones",
+                "controltower:ListTagsForResource",
+                "directconnect:DescribeConnections",
+                "directconnect:DescribeDirectConnectGateways",
+                "directconnect:DescribeVirtualInterfaces",
+                "ds:DescribeDirectories",
+                "ds:ListLogSubscriptions",
+                "ds:ListTagsForResource",
+                "ecs:DescribeCapacityProviders",
+                "forecast:ListTagsForResource",
+                "glue:GetBlueprint",
+                "glue:GetBlueprintRun",
+                "glue:GetBlueprintRuns",
+                "glue:GetMLTransforms",
+                "glue:GetResourcePolicies",
+                "glue:GetSecurityConfigurations",
+                "glue:GetTags",
+                "glue:GetConnection",
+                "glue:GetConnections",
+                "glue:ListBlueprints",
+                "guardduty:DescribePublishingDestination",
+                "guardduty:ListDetectors",
+                "guardduty:ListPublishingDestinations",
+                "imagebuilder:GetDistributionConfiguration",
+                "imagebuilder:GetImage",
+                "imagebuilder:GetWorkflow",
+                "imagebuilder:ListDistributionConfigurations",
+                "imagebuilder:ListImageBuildVersions",
+                "imagebuilder:ListImages",
+                "imagebuilder:ListWorkflows",
+                "kafka:ListClustersV2",
+                "lakeformation:DescribeLakeFormationIdentityCenterConfiguration",
+                "lakeformation:GetLFTag",
+                "lakeformation:ListLFTags",
+                "logs:DescribeSubscriptionFilters",
+                "logs:GetDataProtectionPolicy",
+                "memorydb:DescribeSnapshots",
+                "memorydb:DescribeSubnetGroups",
+                "mq:DescribeConfiguration",
+                "mq:ListConfigurations",
+                "quicksight:DescribeUser",
+                "quicksight:DescribeVPCConnection",
+                "quicksight:ListUsers",
+                "quicksight:ListVPCConnections",
+                "rds:DescribeDBClusterSnapshots",
+                "rds:DescribeDBSubnetGroups",
+                "rds:DescribeGlobalClusters",
+                "rds:ListTagsForResource",
+                "redshift-serverless:GetEndpointAccess",
+                "redshift-serverless:GetNamespace",
+                "redshift-serverless:ListEndpointAccess",
+                "redshift-serverless:ListNamespaces",
+                "redshift-serverless:ListSnapshots",
+                "redshift-serverless:ListTagsForResource",
+                "redshift:DescribeClusterSubnetGroups",
+                "redshift:DescribeEndpointAccess",
+                "sagemaker:DescribeApp",
+                "sagemaker:DescribeCodeRepository",
+                "sagemaker:DescribeDataQualityJobDefinition",
+                "sagemaker:DescribeDomain",
+                "sagemaker:DescribeFeatureGroup",
+                "sagemaker:DescribeFlowDefinition",
+                "sagemaker:DescribeModelPackageGroup",
+                "sagemaker:DescribeNotebookInstance",
+                "sagemaker:DescribeNotebookInstanceLifecycleConfig",
+                "sagemaker:DescribePipeline",
+                "sagemaker:DescribeProject",
+                "sagemaker:DescribeSpace",
+                "sagemaker:DescribeStudioLifecycleConfig",
+                "sagemaker:DescribeTrainingJob",
+                "sagemaker:DescribeUserProfile",
+                "sagemaker:ListAppImageConfigs",
+                "sagemaker:ListApps",
+                "sagemaker:ListCodeRepositories",
+                "sagemaker:ListDataQualityJobDefinitions",
+                "sagemaker:ListDomains",
+                "sagemaker:ListFeatureGroups",
+                "sagemaker:ListFlowDefinitions",
+                "sagemaker:ListImages",
+                "sagemaker:ListModelPackageGroups",
+                "sagemaker:ListNotebookInstanceLifecycleConfigs",
+                "sagemaker:ListNotebookInstances",
+                "sagemaker:ListProjects",
+                "sagemaker:ListSpaces",
+                "sagemaker:ListStudioLifecycleConfigs",
+                "sagemaker:ListTags",
+                "sagemaker:ListTrainingJobs",
+                "sagemaker:ListUserProfiles",
+                "securityhub:GetFindingAggregator",
+                "securityhub:ListFindingAggregators",
+                "servicecatalog:DescribePortfolio",
+                "servicecatalog:SearchProvisionedProducts",
+                "ssm:ListResourceDataSync",
+                "workspaces:DescribeTags",
+                "workspaces:DescribeWorkspaceDirectories",
+                "workspaces:DescribeWorkspaces",
+                "xray:GetGroups",
+                "xray:GetSamplingRules",
+                "xray:ListTagsForResource",
+                "s3vectors:ListVectorBuckets",
+                "s3vectors:ListTagsForResource",
+                "s3vectors:ListIndexes",
+                "s3vectors:GetVectorBucketPolicy",
+                "s3vectors:GetVectorBucket",
+                "s3vectors:GetIndex"
+              ],
+              "Effect": "Allow",
+              "Resource": "*"
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      },
+      "Type": "AWS::IAM::ManagedPolicy"
+    },
+    "CortexPlatformRole": {
+      "DependsOn": [
+        "CortexADSPolicy",
+        "CortexDISCOVERYPolicy"
+      ],
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "sts:ExternalId": {
+                    "Fn::Sub": "${ExternalID}"
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": [
+                  {
+                    "Fn::Sub": "${OutpostRoleArn}"
+                  }
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/job-function/ViewOnlyAccess"
+          },
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/SecurityAudit"
+          },
+          {
+            "Ref": "CortexADSPolicy"
+          },
+          {
+            "Ref": "CortexDISCOVERYPolicy"
+          }
+        ],
+        "Policies": [],
+        "RoleName": {
+          "Fn::Sub": "${CortexPlatformRoleName}"
+        },
+        "Tags": []
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "CortexPlatformScannerRole": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "sts:ExternalId": {
+                    "Fn::Sub": "${ExternalID}"
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Ref": "ScannerRoleArns"
+                }
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [],
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:GetAuthorizationToken"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Sid": "ECRAccessSid"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "ECRAccessPolicy"
+          },
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "lambda:GetFunction",
+                    "lambda:GetFunctionConfiguration",
+                    "lambda:GetLayerVersion"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Sid": "LAMBDAAccessSid"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "LAMBDAAccessPolicy"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${CortexPlatformScannerRoleName}"
+        },
+        "Tags": []
+      },
+      "Type": "AWS::IAM::Role"
+    }
+  }
+}
