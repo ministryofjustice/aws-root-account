@@ -164,7 +164,19 @@ The bucket is defined in [`organisation-security/terraform/s3.tf`](organisation-
 - **Read:** only `AdministratorAccess` SSO users in `organisation-security` (`aws-root-account-admin-team`). Everyone else, including the GitHub Actions roles, is explicitly denied `s3:GetObject*`
 - public access blocked, TLS only, SSE-S3 encryption required on upload, bucket owner enforced, objects expire after 30 days
 
-To read a run's output, sign in to `organisation-security` as `AdministratorAccess`, then download the key shown in the job summary, for example `aws s3 cp s3://moj-aws-root-account-plan-output/identity/plan/1234567890-1.txt -`. If the upload fails (for example before the bucket exists), the job shows a warning and continues, and only the redacted log is available.
+To read a run's output, sign in to `organisation-security` as `AdministratorAccess` (for example `aws sso login --profile <sso-profile>`). Each job summary has a ready-to-copy command for that run, for example:
+
+```sh
+aws s3 cp s3://moj-aws-root-account-plan-output/identity/plan/1234567890-1.txt - --profile <sso-profile>
+```
+
+Or use [`scripts/get-unredacted-output.sh`](scripts/get-unredacted-output.sh) with the run ID from the Actions run URL (`.../actions/runs/<run_id>`). Attempt defaults to 1. If you leave out the root, the script searches all roots. It uses only your own credentials:
+
+```sh
+AWS_PROFILE=<sso-profile> scripts/get-unredacted-output.sh <run_id> [attempt] [management-account|organisation-security|identity] > output.txt
+```
+
+Delete local copies when you have finished with them. If the upload fails (for example before the bucket exists), the job shows a warning and continues, and only the redacted log is available.
 
 ## 🧠 Runbooks
 

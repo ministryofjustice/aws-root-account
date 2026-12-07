@@ -34,7 +34,15 @@ if err=$(aws s3 cp "$file" "s3://${bucket}/${key}" --sse AES256 --content-type "
   echo "Unredacted output uploaded to object key: ${key}"
   summary "### Unredacted Terraform output"
   summary ""
-  summary "Stored in the private plan-output bucket (organisation-security account) as \`${key}\`. Readable only by organisation-security AdministratorAccess (SSO) users; see README."
+  summary "Stored in the private plan-output bucket (organisation-security account) as \`${key}\` for 30 days. Readable only by organisation-security AdministratorAccess (SSO) users; see README."
+  summary ""
+  summary "Retrieve with your organisation-security AdministratorAccess SSO profile:"
+  summary ""
+  summary '```sh'
+  summary "aws s3 cp s3://${bucket}/${key} - --profile <sso-profile>"
+  summary "# or, from a checkout of this repository:"
+  summary "AWS_PROFILE=<sso-profile> scripts/get-unredacted-output.sh ${GITHUB_RUN_ID:-<run_id>} ${GITHUB_RUN_ATTEMPT:-1} ${key%%/*}"
+  summary '```'
 else
   printf '%s\n' "$err" | "$script_dir/redaction.sh"
   echo "::warning title=Unredacted output not uploaded::Upload to the private plan-output bucket failed (or the bucket does not exist yet). Only the redacted log is available for this run."
