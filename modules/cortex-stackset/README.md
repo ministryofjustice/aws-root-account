@@ -25,6 +25,9 @@ In every account under the listed OUs, in `eu-west-2` only (IAM is global):
   `identifiers.OutpostRoleArn` with our ExternalID. Attached policies:
   - AWS managed `job-function/ViewOnlyAccess` and `SecurityAudit`;
   - `Cortex-DISCOVERY-Policy`: the vendor's 151 read-only metadata actions;
+  - inline `Cortex-Deny-CloudTrail`: explicit deny of `cloudtrail:*`, so the
+    role can't create, change or read trails, event history or CloudTrail Lake,
+    whatever the managed policies allow;
   - `Cortex-ADS-Policy`: agentless disk scanning. Snapshot and AMI writes are
     limited to resources tagged `managed_by=paloaltonetworks`; KMS grants are
     limited to EC2.
@@ -72,6 +75,7 @@ vendor template:
 | `ReadOnlyAccess`, `AmazonMemoryDBReadOnlyAccess`, `AmazonSQSReadOnlyAccess`, `AWSOrganizationsReadOnlyAccess` on the platform role | `ViewOnlyAccess` (plus the vendor's `SecurityAudit`) | Wiz parity (D-64): no S3 object, DynamoDB item or log event reads |
 | `athena:GetNamedQuery` in discovery | removed | Returns saved query text; Wiz does not have it |
 | `ReadOnlyAccess` on the scanner role | removed | ECR and Lambda reads only |
+| No inline policies on the platform role | `Cortex-Deny-CloudTrail` (deny `cloudtrail:*`), also on the registration role | No CloudTrail creation or reads (7 Dec 2026) |
 | Scanner role always created | only with `cortex_registry_serverless_scanning_enabled` | Off for the pilot |
 | Literal Palo Alto scanner role ARNs | `ScannerRoleArns` parameter from Secrets Manager | No vendor IDs in code |
 | Tenant suffix on role and policy names | fixed names | The suffix embeds an ID |

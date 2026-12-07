@@ -100,7 +100,19 @@ locals {
       Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListTagsForResource"]
       Resource = local.cortex_scoped_account_arns
     },
+    local.cortex_deny_cloudtrail_statement,
   ]
+
+  # No CloudTrail access of any kind for Cortex roles (7 Dec 2026): no trail
+  # creation or changes, and no trail, event history or Lake reads. An explicit
+  # deny wins over the CloudTrail reads in ViewOnlyAccess and SecurityAudit and
+  # over anything added to these roles later.
+  cortex_deny_cloudtrail_statement = {
+    Sid      = "DenyAllCloudTrail"
+    Effect   = "Deny"
+    Action   = ["cloudtrail:*"]
+    Resource = "*"
+  }
 
   cortex_registration_org_policy = {
     Version   = "2012-10-17"
@@ -176,6 +188,13 @@ locals {
     platform_role_policies_removed = ["ReadOnlyAccess", "AmazonMemoryDBReadOnlyAccess", "AmazonSQSReadOnlyAccess", "AWSOrganizationsReadOnlyAccess"]
     platform_role_policies_added   = ["job-function/ViewOnlyAccess"]
 
+    # Inline deny on the platform role: no CloudTrail access (see
+    # cortex_deny_cloudtrail_statement). The vendor role has no inline policies.
+    platform_role_inline_policies = [{
+      PolicyName     = "Cortex-Deny-CloudTrail"
+      PolicyDocument = { Version = "2012-10-17", Statement = [local.cortex_deny_cloudtrail_statement] }
+    }]
+
     # Saved Athena query text; Wiz does not have it.
     discovery_actions_removed = ["athena:GetNamedQuery"]
 
@@ -222,6 +241,7 @@ locals {
         [for name in local.cortex_template_overrides.platform_role_policies_added : { "Fn::Sub" = "arn:$${AWS::Partition}:iam::aws:policy/${name}" }],
         [for arn in local.cortex_ref_resources.CortexPlatformRole.Properties.ManagedPolicyArns : arn if !contains(local.cortex_platform_policies_removed, jsonencode(arn))],
       )
+      Policies = local.cortex_template_overrides.platform_role_inline_policies
     })
   })
 
@@ -418,7 +438,22 @@ locals {
                 Ref = "CortexDISCOVERYPolicy"
               },
             ]
-            Policies = []
+            Policies = [
+              {
+                PolicyDocument = {
+                  Statement = [
+                    {
+                      Action   = ["cloudtrail:*"]
+                      Effect   = "Deny"
+                      Resource = "*"
+                      Sid      = "DenyAllCloudTrail"
+                    },
+                  ]
+                  Version = "2012-10-17"
+                }
+                PolicyName = "Cortex-Deny-CloudTrail"
+              },
+            ]
             RoleName = {
               "Fn::Sub" = "$${CortexPlatformRoleName}"
             }
