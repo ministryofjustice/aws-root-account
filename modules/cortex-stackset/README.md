@@ -141,10 +141,8 @@ A nested OU is written as a path, for example
 `cortex_registration_role_enabled = true` creates `CortexPlatformRole` in
 organisation-security itself (`iam-roles.tf`, terraform-aws-modules/iam
 `iam-role`). It has the same trust as the member roles (Palo Alto outpost role
-plus our ExternalID) and one inline policy: AWS Organizations read
-(`organizations:Describe*` and `organizations:List*` on `*`), the same
-Organizations access the Wiz management-account role has through
-`SecurityAudit`. A delegated administrator has
+plus our ExternalID) and one inline policy: AWS Organizations read, scoped
+to the target OUs as far as IAM allows. A delegated administrator has
 Organizations read access (see
 <https://docs.aws.amazon.com/organizations/latest/userguide/orgs_integrate_delegated_admin.html>).
 
@@ -155,13 +153,31 @@ structure. If Cortex reports the missing permissions as a warning for this
 account, that is expected. If registration itself fails because of them, add
 only what it names. It has no disk scanning, no scanner role and no Lambda.
 
-Organizations has no condition key for "is in OU X", so scoping this policy
-by OU would mean writing OU and account ARNs into it and re-applying whenever
-an account moves. It is not scoped. Cortex can read the organisation structure
-(accounts, OUs, tags, SCPs), as Wiz can. The boundary is where
-`CortexPlatformRole` exists: only accounts under `cortex_target_ou_paths`
-have it, so Cortex cannot read anything inside any other account, and the
-Cortex discovery scope (the OU entered in the console) matches the same list.
+The policy is built in this module (`cortex_registration_org_policy_json`)
+from the same `cortex_target_ou_paths`, using data sources, so no IDs are
+committed. Resource types are from the Service Authorization Reference for
+AWS Organizations
+(<https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsorganizations.html>):
+
+| Actions | Resources | What Cortex can see |
+| --- | --- | --- |
+| `DescribeOrganization`, `ListAccounts`, `ListRoots` | `*` (these actions cannot be scoped) | The organisation ID and management account, the root, and the ID, name, email and status of every account in the organisation |
+| `ListChildren`, `ListOrganizationalUnitsForParent` | root, ancestor OUs of nested targets, target OUs and their child OUs | The OUs on the way down from the root (needed to reach the target OU), and what is inside the target OUs |
+| `DescribeOrganizationalUnit`, `ListAccountsForParent`, `ListParents`, `ListPoliciesForTarget`, `ListTagsForResource` | target OUs and their child OUs | Details, accounts, tags and attached SCPs of the target OUs only |
+| `DescribeAccount`, `ListParents`, `ListPoliciesForTarget`, `ListTagsForResource` | accounts in the target OUs | Details, tags and attached SCPs of those accounts only |
+
+So Cortex can still list every account in the organisation through
+`ListAccounts`, but it can only assume a role in the target OU accounts, so
+it cannot read anything inside the others. `ListAccounts` is kept because
+organisation onboarding is likely to use it (INFERRED; the Cortex docs only
+name `AWSOrganizationsReadOnlyAccess` and `DescribeOrganization`). If
+registration works without it, remove it.
+
+Account ARNs are read at plan time, so an account that joins a target OU is
+added to this policy on the next apply (the StackSet enrols it straight
+away). The policy lists each account ARN, so a large OU could reach the
+10,240-character inline policy limit; that is not a concern for Technology
+Services (7 accounts).
 
 This assumes Cortex accepts a delegated-administrator account as the
 organisation account, as Wiz does. Palo Alto has not confirmed this (open
@@ -243,7 +259,8 @@ placeholders.
    `cortex_registration_role_enabled = true`.
 2. Review the organisation-security plan. Expect:
    - the registration role with one inline Organizations read policy and no
-     managed policy attachments;
+     managed policy attachments. Check that its OU and account resources are
+     only Technology Services and its 7 accounts;
    - one `aws_cloudformation_stack_set`;
    - one `aws_cloudformation_stack_set_instance` per path, keyed by the
      resolved OU ID.

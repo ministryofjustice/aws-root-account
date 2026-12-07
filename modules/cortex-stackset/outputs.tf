@@ -34,5 +34,5 @@ output "cortex_reviewed_vendor_template" {
 
 output "cortex_registration_org_policy_json" {
   value       = jsonencode(local.cortex_registration_org_policy)
-  description = "Organizations read policy for the registration role (Describe* and List*, at Wiz parity)."
+  description = "Organizations read policy for the registration role, scoped to the target OUs and their accounts where IAM allows."
 }
