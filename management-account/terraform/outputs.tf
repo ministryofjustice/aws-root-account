@@ -25,3 +25,8 @@ output "organizations_organization" {
   value       = aws_organizations_organization.default
   description = "Organization details"
 }
+
+output "cortex_platform_role_arn" {
+  value       = one(aws_iam_role.cortex_platform[*].arn)
+  description = "Management-account Cortex Cloud role ARN (manual_details.role_arn); null while disabled."
+}

@@ -1,0 +1,199 @@
+mock_provider "aws" {
+  mock_data "aws_organizations_organizational_unit" {
+    defaults = {
+      id = "ou-mock-00000000"
+    }
+  }
+}
+
+# Distinct mocked IDs so path resolution can be checked level by level.
+override_data {
+  target = data.aws_organizations_organizational_unit.cortex_level1["Platforms & Architecture"]
+  values = { id = "ou-aaaa-11111111" }
+}
+
+override_data {
+  target = data.aws_organizations_organizational_unit.cortex_level2["Platforms & Architecture/Modernisation Platform"]
+  values = { id = "ou-aaaa-22222222" }
+}
+
+override_data {
+  target = data.aws_organizations_organizational_unit.cortex_level3["Platforms & Architecture/Modernisation Platform/Member"]
+  values = { id = "ou-aaaa-33333333" }
+}
+
+variables {
+  cortex_organization_root_id = "r-abcd"
+  cortex_target_ou_paths      = ["Platforms & Architecture/Modernisation Platform"]
+  cortex_external_id          = "00000000-0000-0000-0000-000000000000"
+  cortex_outpost_role_arn     = "arn:aws:iam::999999999999:role/gcp_saas_role"
+  cortex_outpost_account_id   = "999999999999"
+  cortex_kms_account_ads      = "888888888888"
+}
+
+run "pilot_defaults" {
+  command = plan
+
+  assert {
+    condition = (
+      aws_cloudformation_stack_set.cortex.name == "CortexCloudMemberAccountAccess" &&
+      aws_cloudformation_stack_set.cortex.call_as == "DELEGATED_ADMIN" &&
+      aws_cloudformation_stack_set.cortex.permission_model == "SERVICE_MANAGED" &&
+      aws_cloudformation_stack_set.cortex.auto_deployment[0].enabled &&
+      !aws_cloudformation_stack_set.cortex.auto_deployment[0].retain_stacks_on_account_removal
+    )
+    error_message = "StackSet must be service-managed via the delegated administrator with auto-deployment."
+  }
+
+  assert {
+    condition = (
+      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["Platforms & Architecture/Modernisation Platform"] &&
+      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture/Modernisation Platform"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-22222222"]) &&
+      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture/Modernisation Platform"].stack_set_instance_region == "eu-west-2"
+    )
+    error_message = "A two-level OU path must resolve to the child OU ID and deploy to eu-west-2 only."
+  }
+
+  assert {
+    condition = (
+      aws_cloudformation_stack_set.cortex.operation_preferences[0].failure_tolerance_count == 0 &&
+      aws_cloudformation_stack_set.cortex.operation_preferences[0].max_concurrent_count == 1
+    )
+    error_message = "Pilot rollout must tolerate zero failures, one account at a time."
+  }
+
+  assert {
+    condition     = length(aws_cloudformation_stack_set.cortex.template_body) <= 51200
+    error_message = "The rendered member template must fit the CloudFormation inline limit."
+  }
+
+  # Wiz parity (D-64): no ReadOnlyAccess or other vendor extras anywhere.
+  assert {
+    condition = (
+      strcontains(aws_cloudformation_stack_set.cortex.template_body, "job-function/ViewOnlyAccess") &&
+      strcontains(aws_cloudformation_stack_set.cortex.template_body, "policy/SecurityAudit") &&
+      !strcontains(aws_cloudformation_stack_set.cortex.template_body, "ReadOnlyAccess") &&
+      !strcontains(aws_cloudformation_stack_set.cortex.template_body, "athena:GetNamedQuery")
+    )
+    error_message = "Member roles must use ViewOnlyAccess + SecurityAudit, without ReadOnlyAccess or athena:GetNamedQuery."
+  }
+
+  # No Lambda, custom resource or nested StackSet; IAM only.
+  assert {
+    condition = alltrue([
+      for r in values(jsondecode(aws_cloudformation_stack_set.cortex.template_body).Resources) :
+      contains(["AWS::IAM::Role", "AWS::IAM::ManagedPolicy"], r.Type)
+    ])
+    error_message = "The member template may contain only IAM roles and managed policies."
+  }
+
+  assert {
+    condition     = !contains(keys(jsondecode(aws_cloudformation_stack_set.cortex.template_body).Resources), "CortexPlatformScannerRole")
+    error_message = "The scanner role must be absent unless registry/serverless scanning is enabled."
+  }
+
+  # Identifiers travel as parameters, never as template literals.
+  assert {
+    condition = (
+      length(regexall("[0-9]{12}", aws_cloudformation_stack_set.cortex.template_body)) == 0 &&
+      !strcontains(aws_cloudformation_stack_set.cortex.template_body, "00000000-0000-0000-0000-000000000000")
+    )
+    error_message = "Account IDs and ExternalIDs must not appear in the template body."
+  }
+}
+
+run "resolves_each_level" {
+  command = plan
+
+  variables {
+    cortex_target_ou_paths = [
+      "Platforms & Architecture",
+      " Platforms & Architecture / Modernisation Platform / Member ",
+    ]
+  }
+
+  assert {
+    condition = (
+      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-11111111"]) &&
+      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture/Modernisation Platform/Member"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-33333333"])
+    )
+    error_message = "One- and three-level paths (with stray spaces) must resolve to the right OU IDs."
+  }
+}
+
+run "scanner_role_when_enabled" {
+  command = plan
+
+  variables {
+    cortex_registry_serverless_scanning_enabled = true
+    cortex_scanner_role_arns = [
+      "arn:aws:iam::999999999999:role/registry_scanner",
+      "arn:aws:iam::999999999999:role/scanner_of_serverless",
+    ]
+  }
+
+  assert {
+    condition = (
+      contains(keys(jsondecode(aws_cloudformation_stack_set.cortex.template_body).Resources), "CortexPlatformScannerRole") &&
+      !strcontains(aws_cloudformation_stack_set.cortex.template_body, "ReadOnlyAccess")
+    )
+    error_message = "The scanner role must be created with inline ECR/Lambda reads only."
+  }
+}
+
+run "reject_scanner_without_arns" {
+  command = plan
+  variables {
+    cortex_registry_serverless_scanning_enabled = true
+  }
+  expect_failures = [aws_cloudformation_stack_set.cortex]
+}
+
+run "reject_blocked_ou" {
+  command = plan
+  variables {
+    cortex_blocked_ou_paths = ["platforms & architecture"]
+  }
+  expect_failures = [aws_cloudformation_stack_set.cortex]
+}
+
+run "reject_empty_targets" {
+  command = plan
+  variables {
+    cortex_target_ou_paths = []
+  }
+  expect_failures = [aws_cloudformation_stack_set.cortex]
+}
+
+run "reject_deep_or_blank_paths" {
+  command = plan
+  variables {
+    cortex_target_ou_paths = ["A/B/C/D", "A//B"]
+  }
+  expect_failures = [var.cortex_target_ou_paths]
+}
+
+run "reject_duplicate_paths" {
+  command = plan
+  variables {
+    cortex_target_ou_paths = ["Platforms & Architecture", "platforms & architecture "]
+  }
+  expect_failures = [var.cortex_target_ou_paths]
+}
+
+run "reject_vendor_style_external_id" {
+  command = plan
+  variables {
+    cortex_external_id = "not-a-uuid"
+  }
+  expect_failures = [var.cortex_external_id]
+}
+
+run "reject_invalid_identifiers" {
+  command = plan
+  variables {
+    cortex_outpost_role_arn   = "arn:aws:iam::123:role/x"
+    cortex_outpost_account_id = "123"
+  }
+  expect_failures = [var.cortex_outpost_role_arn, var.cortex_outpost_account_id]
+}

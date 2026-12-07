@@ -252,4 +252,28 @@ locals {
       component = "Security"
     }
   )
+
+  # Cortex Cloud (C156): member-account StackSet, modules/cortex-stackset.
+  # VISIBILITY: Cortex is deployed ONLY to the OU name paths listed here, one to
+  # three levels below the root, separated by "/". Each path includes its child
+  # OUs and any account that later joins them. Names are resolved to OU IDs at
+  # plan time, so no IDs are committed; a misspelt name fails the plan.
+  # Empty = nothing is deployed (no StackSet, no secret read).
+  # Example: ["Platforms & Architecture/Modernisation Platform"]
+  cortex_target_ou_paths = []
+
+  # Never targeted, directly or through a child path, until approved
+  # (OPG needs OPG IA/SIRO approval).
+  cortex_blocked_ou_paths = ["OPG"]
+
+  # CortexPlatformScannerRole for container registry and Lambda code scanning
+  # (ECR image and Lambda code reads only). Off for the pilot.
+  cortex_registry_serverless_scanning_enabled = false
+
+  cortex_enabled = length(local.cortex_target_ou_paths) > 0
+
+  # Connector values from the cortex_cloud_connector secret (populated
+  # out-of-band); null while disabled.
+  cortex_secret    = one(data.aws_secretsmanager_secret_version.cortex_cloud_connector[*].secret_string)
+  cortex_connector = local.cortex_secret == null ? null : sensitive(jsondecode(local.cortex_secret))
 }
