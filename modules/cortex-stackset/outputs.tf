@@ -23,11 +23,6 @@ output "cortex_scanner_role_name" {
   description = "Scanner role name; null while registry/serverless scanning is disabled."
 }
 
-output "cortex_discovery_policy_json" {
-  value       = jsonencode(local.cortex_discovery_policy)
-  description = "Discovery policy document, reused by the management-account role."
-}
-
 output "cortex_reviewed_vendor_template" {
   value = {
     file            = local.cortex_vendor_template_file

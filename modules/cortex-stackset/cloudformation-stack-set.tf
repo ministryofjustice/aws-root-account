@@ -26,6 +26,18 @@ resource "aws_cloudformation_stack_set" "cortex" {
 
   lifecycle {
     precondition {
+      condition     = filesha256(local.cortex_reference_path) == local.cortex_reference_sha256
+      error_message = "cortex-aws-member.sanitised.json differs from the reviewed vendor reference. Review the change with upstream-check/sanitise.py and update cortex_reference_sha256."
+    }
+    precondition {
+      condition     = local.cortex_reference_clean
+      error_message = "cortex-aws-member.sanitised.json contains a 12-digit number, URL, signature or UUID. Re-sanitise it with upstream-check/sanitise.py; never commit identifiers."
+    }
+    precondition {
+      condition     = jsonencode(local.cortex_member_template) == jsonencode(local.cortex_expected_template)
+      error_message = "The HCL template differs from the sanitised vendor reference with cortex_template_overrides applied. Record the difference in cortex_template_overrides or correct the HCL."
+    }
+    precondition {
       condition     = length(var.cortex_target_ou_paths) > 0
       error_message = "No target OU paths. The caller should not create this module until at least one OU is listed."
     }

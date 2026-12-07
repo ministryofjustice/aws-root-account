@@ -112,6 +112,21 @@ run "pilot_defaults" {
     error_message = "The scanner role must be absent unless registry/serverless scanning is enabled."
   }
 
+  # Snapshot: the rendered template must equal the committed file, so any
+  # template change shows as a readable diff in review.
+  assert {
+    condition     = aws_cloudformation_stack_set.cortex.template_body == jsonencode(jsondecode(file("${path.module}/tests/rendered-member-template.json")))
+    error_message = "Rendered member template differs from tests/rendered-member-template.json. Review the change and update the snapshot."
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_cloudformation_stack_set.cortex.parameters)) == toset(["ExternalID", "OutpostRoleArn", "OutpostAccountId", "KmsAccountADS", "CortexPlatformRoleName"]) &&
+      aws_cloudformation_stack_set.cortex.parameters["CortexPlatformRoleName"] == "CortexPlatformRole"
+    )
+    error_message = "Stack parameters must match the vendor parameter names, with no scanner parameters while scanning is off."
+  }
+
   # Identifiers travel as parameters, never as template literals.
   assert {
     condition = (
@@ -158,6 +173,19 @@ run "scanner_role_when_enabled" {
       !strcontains(aws_cloudformation_stack_set.cortex.template_body, "ReadOnlyAccess")
     )
     error_message = "The scanner role must be created with inline ECR/Lambda reads only."
+  }
+
+  assert {
+    condition     = aws_cloudformation_stack_set.cortex.template_body == jsonencode(jsondecode(file("${path.module}/tests/rendered-member-template-scanner.json")))
+    error_message = "Rendered member template differs from tests/rendered-member-template-scanner.json. Review the change and update the snapshot."
+  }
+
+  assert {
+    condition = (
+      aws_cloudformation_stack_set.cortex.parameters["ScannerRoleArns"] == "arn:aws:iam::999999999999:role/registry_scanner,arn:aws:iam::999999999999:role/scanner_of_serverless" &&
+      aws_cloudformation_stack_set.cortex.parameters["CortexPlatformScannerRoleName"] == "CortexPlatformScannerRole"
+    )
+    error_message = "Scanner parameters must carry the scanner ARNs and role name."
   }
 }
 

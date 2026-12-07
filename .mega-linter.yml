@@ -33,5 +33,5 @@ GITHUB_COMMENT_REPORTER: true
 VALIDATE_ALL_CODEBASE: false
 LOG_LEVEL: INFO
 # Vendor file committed byte-for-byte; reformatting would break its pinned checksum.
-JSON_PRETTIER_FILTER_REGEX_EXCLUDE: "modules/wiz-stackset/wiz-aws-standard\\.json"
+JSON_PRETTIER_FILTER_REGEX_EXCLUDE: "(modules/wiz-stackset/wiz-aws-standard\\.json|modules/cortex-stackset/cortex-aws-member\\.sanitised\\.json|modules/cortex-stackset/tests/rendered-member-template.*\\.json)"
 TERRAFORM_TFLINT_UNSECURED_ENV_VARIABLES: [GITHUB_TOKEN]

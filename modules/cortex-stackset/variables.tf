@@ -50,17 +50,6 @@ variable "cortex_external_id" {
   }
 }
 
-variable "cortex_scanner_external_id" {
-  type        = string
-  sensitive   = true
-  default     = null
-  description = "Optional separate ExternalID for the scanner role. Null reuses cortex_external_id."
-  validation {
-    condition     = var.cortex_scanner_external_id == null || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.cortex_scanner_external_id))
-    error_message = "Use a UUID (36 characters) or null."
-  }
-}
-
 variable "cortex_outpost_role_arn" {
   type        = string
   description = "identifiers.OutpostRoleArn from the Cortex setup JSON: the Palo Alto role that assumes CortexPlatformRole."

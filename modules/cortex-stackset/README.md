@@ -24,8 +24,7 @@ In every account under the listed OUs, in `eu-west-2` only (IAM is global):
 - `CortexPlatformRole`, assumable only by the Palo Alto role in
   `identifiers.OutpostRoleArn` with our ExternalID. Attached policies:
   - AWS managed `job-function/ViewOnlyAccess` and `SecurityAudit`;
-  - `Cortex-DISCOVERY-Policy`: 151 read-only metadata actions
-    (`policies/cortex-discovery.json`);
+  - `Cortex-DISCOVERY-Policy`: the vendor's 151 read-only metadata actions;
   - `Cortex-ADS-Policy`: agentless disk scanning. Snapshot and AMI writes are
     limited to resources tagged `managed_by=paloaltonetworks`; KMS grants are
     limited to EC2.
@@ -38,35 +37,69 @@ leave, or OUs removed from the list, have the roles deleted.
 The StackSet name is distinct from the XSIAM `CortexXDRCloudAppStackSet`
 (`cloudformation-cortex.tf`), which this does not touch.
 
-## What is deliberately left out
+## Vendor Defaults
 
-Compared with the vendor template
+The member-account StackSet is based on Palo Alto's onboarding template
 `connectors_aws_cf-d922867cb8ff46449c0dae1d4d7f3f83-1796133266.yml`
-(generated 1 December 2026, SHA-256
-`68c5c071651f1fe68a626e6e885b6170ccb7f0d033427fd2163bec9a5f9a8967`, modules
-ADS 1.1.12, DISCOVERY 1.2.0, BASE 1.7.0, OUTPOST_SCANNER 1.3.6,
-REGISTRY 1.0.8, SERVERLESS 1.2.6):
+(generated 1 December 2026; SHA-256
+`68c5c071651f1fe68a626e6e885b6170ccb7f0d033427fd2163bec9a5f9a8967`; modules
+ADS 1.1.12, BASE 1.7.0, DISCOVERY 1.2.0, OUTPOST_SCANNER 1.3.6,
+REGISTRY 1.0.8, SERVERLESS 1.2.6). Unlike Wiz, Palo Alto generates the file
+per tenant and sends it privately: there is no public URL, and the file holds
+Palo Alto account IDs, a default ExternalID and a signed upload URL. So the
+vendor file itself is not committed.
+
+Instead, `cortex-aws-member.sanitised.json` is the member-account template
+from that file (the StackSet `TemplateBody`), byte-for-byte except that
+identifiers are replaced by fixed placeholders (`<PANW_SCANNER_ACCOUNT_ID>`,
+`<TENANT_ID>`; the outpost and KMS accounts are already parameters there). Its
+SHA-256 is pinned in `cortex_reference_sha256` in `locals.tf`. It is not
+deployed; it makes the HCL verifiable. Plans fail if:
+
+- the committed reference no longer matches that checksum;
+- the reference contains a 12-digit number, URL, signature or UUID;
+- the HCL `cortex_member_template` in `locals.tf` does not decode to the same
+  JSON as the reference with `cortex_template_overrides` applied.
+
+MegaLinter's JSON formatting is disabled for the reference and the rendered
+snapshots so their bytes stay unchanged.
+
+`cortex_template_overrides` lists every deliberate difference from the
+vendor template:
 
 | Vendor template | Here | Why |
 | --- | --- | --- |
-| `ReadOnlyAccess` on both roles | `ViewOnlyAccess` + `SecurityAudit` | Wiz parity: no S3 object, DynamoDB item or log event reads |
-| `AmazonSQSReadOnlyAccess`, `AmazonMemoryDBReadOnlyAccess` | not attached | Wiz parity; metadata is covered by `SecurityAudit` and discovery |
-| `AWSOrganizationsReadOnlyAccess` on members | registration role in organisation-security only | Members do not enumerate the organisation |
-| `athena:GetNamedQuery` | removed | Returns saved query text; Wiz does not have it |
-| Roles, Lambda, custom resource and nested StackSet in the management account | none | Registration is from organisation-security, by hand in the Cortex console |
-| Vendor default ExternalID, shared by both roles | our own UUID, optional second UUID for the scanner role | The default was posted in Slack |
-| Role and policy names with a tenant suffix | fixed names | The suffix embeds an account ID |
+| `ReadOnlyAccess`, `AmazonMemoryDBReadOnlyAccess`, `AmazonSQSReadOnlyAccess`, `AWSOrganizationsReadOnlyAccess` on the platform role | `ViewOnlyAccess` (plus the vendor's `SecurityAudit`) | Wiz parity (D-64): no S3 object, DynamoDB item or log event reads |
+| `athena:GetNamedQuery` in discovery | removed | Returns saved query text; Wiz does not have it |
+| `ReadOnlyAccess` on the scanner role | removed | ECR and Lambda reads only |
+| Scanner role always created | only with `cortex_registry_serverless_scanning_enabled` | Off for the pilot |
+| Literal Palo Alto scanner role ARNs | `ScannerRoleArns` parameter from Secrets Manager | No vendor IDs in code |
+| Tenant suffix on role and policy names | fixed names | The suffix embeds an ID |
+| Whole template substituted by the outer stack's `Fn::Sub` | one `Fn::Sub` per string, parameters from Secrets Manager | The member template is deployed directly |
+| `CopySnapshotSuffix` parameter, fixed to `${*}` | `${!*}` inside `Fn::Sub` | Same rendered value, one parameter fewer |
+| Outer stack: management-account roles and policies, StackSet resource, callback Lambda, its role and custom resource | not deployed | Registration is from organisation-security, by hand in the Cortex console |
 
-The ADS statements and scanner inline policies are statement-for-statement the
-vendor's, with Palo Alto account IDs passed as NoEcho stack parameters instead
-of literals. This was checked by rendering the template and comparing it with
-the vendor file (equal apart from the parameterised IDs).
+Everything else (the ADS statements, the remaining discovery actions, trust
+policies, scanner inline policies, empty `Tags`, `DependsOn` and the
+`CORTEXXDRARN` output) is the vendor's.
 
-The vendor file is not committed. Palo Alto generates it per tenant and it
-contains Palo Alto account IDs, a default ExternalID and a signed upload URL.
-Its checksum and module versions are recorded in `locals.tf`. When Palo Alto
-sends a new template, diff it against that version and update the policies here
-by hand.
+To update when Palo Alto sends a new template, save it outside the repository
+and run, from this module directory:
+
+```shell
+python3 -I -B upstream-check/sanitise.py /path/to/new-template.yml
+```
+
+It sanitises the new file the same way, refuses to continue if any
+identifier or URL is left, prints the new vendor and reference SHA-256 values,
+module versions and outer-stack resources, and shows a diff against the
+committed reference. Review the diff (particularly IAM policy changes). Then
+rerun with `--write`, update `cortex_vendor_template_sha256`,
+`cortex_vendor_module_versions` and `cortex_reference_sha256` in `locals.tf`,
+update `cortex_template_overrides` if a difference is deliberate, and edit the
+HCL `cortex_member_template` until the plan precondition passes. Update the
+rendered snapshots in `tests/` and rerun the tests in this directory and in
+`upstream-check/`.
 
 ## Configuration
 
@@ -168,9 +201,9 @@ organisation-security reads a Secrets Manager secret named
 }
 ```
 
-Optional keys: `scanner_external_id` (separate UUID for the scanner role, if
-Cortex supports it), `platform_role_name` and `scanner_role_name` (only if
-Palo Alto insists on non-default names). The angle-bracket values are
+Optional keys: `platform_role_name` and `scanner_role_name` (only if Palo
+Alto insists on non-default names). Both roles use the same ExternalID, as in
+the vendor template. The angle-bracket values are
 placeholders.
 
 ## Runbook
@@ -320,25 +353,36 @@ placeholders.
    affected accounts and delete any left-over `managed_by=paloaltonetworks`
    snapshots or AMIs.
 
-## Local verification
+## Local Verification
 
-From this module directory:
+From this module directory, using Terraform 1.7 or later for test support:
 
 ```shell
 terraform init -backend=false
 terraform validate
 terraform test
+python3 -I -B -m unittest discover -s upstream-check/tests -v
 ```
 
-The tests use a mocked AWS provider, so they need no credentials and create
-nothing. They cover OU path resolution at one, two and three levels, blocked
-OUs, the Wiz-parity managed policies, the absence of ReadOnlyAccess,
-`athena:GetNamedQuery`, Lambdas and 12-digit literals in the template, the
-optional scanner role, the registration policy (only DescribeOrganization,
-ListAccounts and ListRoots on `*`; the root used only to walk to the target
-OU; OU and account reads limited to Technology Services in the test), and
-invalid inputs. The rendered template is about
-12 KB, well under the 51,200-byte inline limit.
+The Terraform tests use a mocked AWS provider, so they need no credentials and
+create nothing. They cover:
+
+- OU path resolution at one, two and three levels, and blocked OUs;
+- the rendered template, compared with the committed snapshots
+  `tests/rendered-member-template.json` (scanner off) and
+  `tests/rendered-member-template-scanner.json` (scanner on), so any template
+  change shows as a readable diff;
+- stack parameter names, the Wiz-parity managed policies, and the absence of
+  ReadOnlyAccess, `athena:GetNamedQuery`, Lambdas and 12-digit literals;
+- the registration policy: only DescribeOrganization, ListAccounts and
+  ListRoots on `*`, the root used only to walk to the target OU, and OU and
+  account reads limited to the target;
+- invalid inputs.
+
+The Python tests cover the sanitiser on a synthetic fixture (no real IDs),
+its refusal to leave identifiers or URLs, and that the committed reference is
+clean and pinned in `locals.tf`. The minified member template is about 11 KB,
+well under the 51,200-byte inline limit.
 
 Local tests are not a substitute for an authenticated plan, IAM policy review
 or a working Cortex connector.

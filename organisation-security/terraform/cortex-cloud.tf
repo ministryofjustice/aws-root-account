@@ -11,13 +11,12 @@ module "cortex_stackset" {
   cortex_target_ou_paths       = local.cortex_target_ou_paths
   cortex_blocked_ou_paths      = local.cortex_blocked_ou_paths
 
-  cortex_external_id         = local.cortex_connector.external_id
-  cortex_scanner_external_id = lookup(local.cortex_connector, "scanner_external_id", null)
-  cortex_outpost_role_arn    = local.cortex_connector.outpost_role_arn
-  cortex_outpost_account_id  = local.cortex_connector.outpost_account_id
-  cortex_kms_account_ads     = local.cortex_connector.kms_account_ads
-  cortex_platform_role_name  = nonsensitive(lookup(local.cortex_connector, "platform_role_name", "CortexPlatformRole"))
-  cortex_scanner_role_name   = nonsensitive(lookup(local.cortex_connector, "scanner_role_name", "CortexPlatformScannerRole"))
+  cortex_external_id        = local.cortex_connector.external_id
+  cortex_outpost_role_arn   = local.cortex_connector.outpost_role_arn
+  cortex_outpost_account_id = local.cortex_connector.outpost_account_id
+  cortex_kms_account_ads    = local.cortex_connector.kms_account_ads
+  cortex_platform_role_name = nonsensitive(lookup(local.cortex_connector, "platform_role_name", "CortexPlatformRole"))
+  cortex_scanner_role_name  = nonsensitive(lookup(local.cortex_connector, "scanner_role_name", "CortexPlatformScannerRole"))
 
   cortex_registry_serverless_scanning_enabled = local.cortex_registry_serverless_scanning_enabled
   cortex_scanner_role_arns                    = lookup(local.cortex_connector, "scanner_role_arns", [])
