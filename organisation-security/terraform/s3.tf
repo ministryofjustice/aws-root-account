@@ -244,3 +244,113 @@ resource "aws_s3_bucket_notification" "organisation_cloudtrail" {
 
   depends_on = [module.organisation_cloudtrail_sns]
 }
+
+##############################################
+# Unredacted Terraform plan/apply output     #
+##############################################
+# GitHub Actions logs and artifacts on this public repository are readable by anyone, so the workflows
+# redact them (scripts/redaction.sh) and upload the unredacted output here instead
+# (scripts/upload-unredacted-output.sh). Objects expire after local.plan_output_expiration_days.
+#
+# SSE-S3 rather than SSE-KMS: three of the four writer roles are in the management account, so a KMS key
+# would need a cross-account key policy plus kms:GenerateDataKey on each role. Access is enforced by the
+# explicit denies below, which a KMS key would only duplicate.
+
+data "aws_iam_policy_document" "plan_output_s3_bucket" {
+  statement {
+    sid       = "AllowGitHubActionsWrite"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["${local.plan_output_bucket_arn}/*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = local.plan_output_writer_role_arns
+    }
+  }
+
+  statement {
+    sid       = "DenyWriteExceptGitHubActions"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${local.plan_output_bucket_arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = local.plan_output_writer_role_arns
+    }
+  }
+
+  # Overrides identity policies in this account (e.g. ReadOnlyAccess on the plan role).
+  statement {
+    sid       = "DenyReadExceptAdministrators"
+    effect    = "Deny"
+    actions   = ["s3:GetObject*"]
+    resources = ["${local.plan_output_bucket_arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotLike"
+      variable = "aws:PrincipalArn"
+      values   = local.plan_output_reader_role_arn_patterns
+    }
+  }
+}
+
+module "plan_output_s3_bucket" {
+  #checkov:skip=CKV_TF_1:Module registry does not support commit hashes for versions
+  #checkov:skip=CKV_TF_2:Module registry does not support tags for versions
+  source  = "terraform-aws-modules/s3-bucket/aws"
+  version = "5.17.0"
+
+  # Fixed name (no account ID) so the workflows can reference it.
+  bucket        = local.plan_output_bucket_name
+  force_destroy = false
+
+  control_object_ownership = true
+  object_ownership         = "BucketOwnerEnforced"
+
+  server_side_encryption_configuration = {
+    rule = {
+      apply_server_side_encryption_by_default = {
+        sse_algorithm = "AES256"
+      }
+    }
+  }
+
+  attach_deny_insecure_transport_policy    = true
+  attach_require_latest_tls_policy         = true
+  attach_deny_unencrypted_object_uploads   = true
+  attach_deny_incorrect_encryption_headers = true
+  attach_policy                            = true
+  policy                                   = data.aws_iam_policy_document.plan_output_s3_bucket.json
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+
+  lifecycle_rule = [
+    {
+      id      = "expire-plan-output"
+      enabled = true
+      filter  = {}
+      expiration = {
+        days = local.plan_output_expiration_days
+      }
+      abort_incomplete_multipart_upload_days = 1
+    }
+  ]
+
+  tags = local.tags_organisation_management
+}

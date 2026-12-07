@@ -1,0 +1,29 @@
+name: redaction test
+
+on:
+  pull_request:
+    paths:
+      - "scripts/redaction.sh"
+      - "scripts/test-redaction.sh"
+      - "scripts/testdata/**"
+      - ".github/workflows/redaction-test.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/redaction.sh"
+      - "scripts/test-redaction.sh"
+      - "scripts/testdata/**"
+      - ".github/workflows/redaction-test.yml"
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check scripts/redaction.sh against the fixture
+        run: ./scripts/test-redaction.sh

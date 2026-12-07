@@ -1,0 +1,35 @@
+# Synthetic Terraform plan/apply lines. All values are fake (repeated digits, example.com).
+aws_organizations_account.example: Refreshing state... [id=111111111111]
+      + account_id = "111111111111"
+      ~ account_ids = ["111111111111", "222222222222", "333333333333"]
+      + bucket     = "moj-111111111111-bucket"
+      + bucket     = "cloudtrail_222222222222_logs"
+      + role_arn   = "arn:aws:iam::111111111111:role/github-actions-plan"
+      + kms_arn    = "arn:aws:kms:eu-west-2:222222222222:key/11111111-2222-3333-4444-555555555555"
+      + principals = "arn:aws:iam::111111111111:root,arn:aws:iam::222222222222:root"
+      + email      = "someone@example.com"
+      + "email"    = "team.mailbox+aws@example.co.uk"
+      + contact    = "Owner <first.last@sub.example.com>"
+      + external_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+      + org_arn    = "arn:aws:organizations::111111111111:organization/o-abcdefghij"
+      + ou_arn     = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-ab12-cdefgh34"
+      + parent_id  = "r-ab12"
+      + target_ids = ["ou-ab12-cdefgh34", "ou-cd34-efghij56"]
+      + "id"       = "333333333333"
+AWS_ACCESS_KEY_ID=AKIAEXAMPLEEXAMPLE00
+AWS_SECRET_ACCESS_KEY=exampleexampleexampleexampleexample0000
+Error: AccessDenied: User: arn:aws:sts::111111111111:assumed-role/github-actions-plan/GitHubActionsPlan is not authorized
+      ~ account_ids = [
+          - "111111111111",
+          + "222222222222",
+        ]
+aws_inspector2_enabler.example: Refreshing state... [id=111111111111:222222222222:333333333333:444444444444-EC2:ECR:LAMBDA]
+      ~ id = "111111111111:222222222222:333333333333:444444444444-EC2:ECR:LAMBDA"
+# Must NOT be redacted: 11- and 13-digit numbers, ordinary words containing o-/r-/ou-.
+      + timeout_ms = 1111111111111
+      + size       = 11111111111
+      + name       = "auto-scaling-group-for-each"
+      + name       = "proto-abcdefghijkl"
+      + name       = "router-abcd"
+      + name       = "my-ou-ab12-cdefgh34"
+Plan: 3 to add, 1 to change, 0 to destroy.

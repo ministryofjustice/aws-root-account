@@ -252,4 +252,26 @@ locals {
       component = "Security"
     }
   )
+
+  # Private bucket for unredacted Terraform plan/apply output from GitHub Actions (s3.tf, README).
+  # ARNs are built from names and account IDs known at plan time, not resource attributes, so plans show
+  # readable policy diffs instead of "known after apply".
+  plan_output_bucket_name     = "moj-aws-root-account-plan-output"
+  plan_output_bucket_arn      = "arn:${data.aws_partition.current.partition}:s3:::${local.plan_output_bucket_name}"
+  plan_output_expiration_days = 30
+
+  # Writers: the GitHub OIDC plan/apply roles. management-account and identity both run as the roles in the
+  # management account; organisation-security runs as the roles in this account.
+  plan_output_writer_role_arns = [
+    for pair in setproduct(
+      [local.root_account_id, data.aws_caller_identity.current.account_id],
+      ["github-actions-plan", "github-actions-apply"]
+    ) : "arn:${data.aws_partition.current.partition}:iam::${pair[0]}:role/${pair[1]}"
+  ]
+
+  # Readers: AdministratorAccess SSO users in this account (aws-root-account-admin-team, see
+  # management-account/terraform/sso-admin-account-assignments.tf).
+  plan_output_reader_role_arn_patterns = [
+    "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_AdministratorAccess_*"
+  ]
 }

@@ -32,17 +32,28 @@ jobs:
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.14.8
-      - run: terraform init
-      - run: terraform validate -no-color
+      - name: Terraform init
+        run: |
+          set -o pipefail
+          terraform init 2>&1 | ../../scripts/redaction.sh
+      - name: Terraform validate
+        run: |
+          set -o pipefail
+          terraform validate -no-color 2>&1 | ../../scripts/redaction.sh
       - name: Terraform plan
         run: |
           set -o pipefail
-          terraform plan | ../../scripts/redaction.sh
+          terraform plan 2>&1 | tee -a "$RUNNER_TEMP/terraform-unredacted.txt" | ../../scripts/redaction.sh
       - name: Terraform apply
         run: |
           set -o pipefail
-          terraform apply -auto-approve | ../../scripts/redaction.sh
+          terraform apply -auto-approve 2>&1 | tee -a "$RUNNER_TEMP/terraform-unredacted.txt" | ../../scripts/redaction.sh
         if: github.event.ref == 'refs/heads/main'
+
+      # Unredacted output goes only to the private plan-output bucket (see README), never to this public log.
+      - name: Upload unredacted output to private S3
+        if: always()
+        run: ../../scripts/upload-unredacted-output.sh "$RUNNER_TEMP/terraform-unredacted.txt" "organisation-security/apply/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
 
       - name: Slack failure notification
         if: ${{ failure() && github.ref == 'refs/heads/main' }}
