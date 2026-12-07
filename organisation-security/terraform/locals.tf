@@ -265,7 +265,7 @@ locals {
   # Deploys the member-account StackSet to the OUs above. Off until the
   # cortex_cloud_connector secret has a value (the secret is created by this
   # root, so the first apply must happen with this off).
-  cortex_member_access_enabled = false
+  cortex_member_access_enabled = true
 
   # Registration role in THIS account (organisation-security, the delegated
   # administrator), used as the organisation account in the Cortex wizard.
@@ -273,7 +273,7 @@ locals {
   # access to this account's own resources, no disk scanning, no Lambda.
   # Assumes Cortex accepts a delegated-admin account as Wiz does (not confirmed
   # by Palo Alto). Off until enabled; needs member access enabled too.
-  cortex_registration_role_enabled = false
+  cortex_registration_role_enabled = true
 
   # Never targeted, directly or through a child path, until approved
   # (OPG needs OPG IA/SIRO approval). While the registration role exists,
