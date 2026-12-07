@@ -7,8 +7,10 @@ It is our own Terraform, not the vendor's one-click CloudFormation.
 
 Cortex can only see accounts in the OUs you list in
 `local.cortex_target_ou_paths` in `organisation-security/terraform/locals.tf`.
-The list is empty by default, so merging this code deploys nothing except an
-empty Secrets Manager secret in organisation-security.
+The pilot list is `["Technology Services"]`. Nothing is deployed until
+`cortex_member_access_enabled` (and, for registration,
+`cortex_registration_role_enabled`) is set to true; until then merging this
+code only adds an empty Secrets Manager secret in organisation-security.
 
 Cortex is registered at organisation scope from organisation-security, not the
 management account. organisation-security gets its own `CortexPlatformRole`
@@ -73,10 +75,12 @@ by hand.
 In `organisation-security/terraform/locals.tf`:
 
 ```hcl
-cortex_target_ou_paths = [
-  "Platforms & Architecture/Modernisation Platform",
-]
+cortex_target_ou_paths       = ["Technology Services"]
+cortex_member_access_enabled = false # true once the secret has a value
 ```
+
+A nested OU is written as a path, for example
+`"Platforms & Architecture/Modernisation Platform"`.
 
 - Each entry is an OU name path from the root, one to three levels deep,
   separated by `/`. Names must match the OU names exactly.
@@ -85,30 +89,58 @@ cortex_target_ou_paths = [
   A misspelt or missing name fails the plan.
 - `cortex_blocked_ou_paths` (default `["OPG"]`) can never be targeted, directly
   or through a child path. Remove an entry only once it is approved.
-- An empty list deploys nothing.
+- An empty list, or `cortex_member_access_enabled = false`, deploys nothing.
 
 ### Other switches
 
 | Local | Root | Default | Effect |
 | --- | --- | --- | --- |
 | `cortex_registry_serverless_scanning_enabled` | organisation-security | `false` | Adds `CortexPlatformScannerRole` |
-| `cortex_registration_role_enabled` | organisation-security | `false` | Adds the registration role in organisation-security |
+| `cortex_member_access_enabled` | organisation-security | `false` | Deploys the StackSet to the target OUs |
+| `cortex_registration_role_enabled` | organisation-security | `false` | Adds the registration role in organisation-security (needs member access enabled) |
 
 ### Registration role
 
 `cortex_registration_role_enabled = true` creates `CortexPlatformRole` in
 organisation-security itself (`iam-roles.tf`, terraform-aws-modules/iam
 `iam-role`). It has the same trust as the member roles (Palo Alto outpost role
-plus our ExternalID) and:
+plus our ExternalID) and one inline policy: AWS Organizations read, scoped
+to the target OUs as far as IAM allows. A delegated administrator has
+Organizations read access (see
+<https://docs.aws.amazon.com/organizations/latest/userguide/orgs_integrate_delegated_admin.html>).
 
-- `ViewOnlyAccess`, `SecurityAudit` and the discovery actions, so Cortex can
-  also see organisation-security's own resources;
-- `AWSOrganizationsReadOnlyAccess`, so Cortex can list the organisation's
-  accounts and OUs. A delegated administrator has Organizations read access
-  (see the AWS guide on delegated administrators,
-  <https://docs.aws.amazon.com/organizations/latest/userguide/orgs_integrate_delegated_admin.html>).
+It has no `ViewOnlyAccess`, `SecurityAudit` or discovery policy, so Cortex
+cannot read organisation-security's own resources (they are outside the
+pilot). Registration only needs to assume the role and read the organisation
+structure. If Cortex reports the missing permissions as a warning for this
+account, that is expected. If registration itself fails because of them, add
+only what it names. It has no disk scanning, no scanner role and no Lambda.
 
-It has no disk scanning, no scanner role and no Lambda.
+The policy is built in this module (`cortex_registration_org_policy_json`)
+from the same `cortex_target_ou_paths`, using data sources, so no IDs are
+committed. Resource types are from the Service Authorization Reference for
+AWS Organizations
+(<https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsorganizations.html>):
+
+| Actions | Resources | What Cortex can see |
+| --- | --- | --- |
+| `DescribeOrganization`, `ListAccounts`, `ListRoots` | `*` (these actions cannot be scoped) | The organisation ID and management account, the root, and the ID, name, email and status of every account in the organisation |
+| `ListChildren`, `ListOrganizationalUnitsForParent` | root, target OUs and their child OUs | The IDs and names of top-level OUs (needed to reach the target OU), and what is inside the target OUs |
+| `DescribeOrganizationalUnit`, `ListAccountsForParent`, `ListParents`, `ListTagsForResource` | target OUs and their child OUs | Details, accounts and tags of the target OUs only |
+| `DescribeAccount`, `ListParents`, `ListTagsForResource` | accounts in the target OUs | Details and tags of those accounts only |
+
+So Cortex can still list every account in the organisation through
+`ListAccounts`, but it can only assume a role in the target OU accounts, so
+it cannot read anything inside the others. `ListAccounts` is kept because
+organisation onboarding is likely to use it (INFERRED; the Cortex docs only
+name `AWSOrganizationsReadOnlyAccess` and `DescribeOrganization`). If
+registration works without it, remove it.
+
+Account ARNs are read at plan time, so an account that joins a target OU is
+added to this policy on the next apply (the StackSet enrols it straight
+away). The policy lists each account ARN, so a large OU could reach the
+10,240-character inline policy limit; that is not a concern for Technology
+Services (7 accounts).
 
 This assumes Cortex accepts a delegated-administrator account as the
 organisation account, as Wiz does. Palo Alto has not confirmed this (open
@@ -163,8 +195,9 @@ placeholders.
 
 ### Step 1: merge the code with nothing enabled
 
-1. Merge this pull request with `cortex_target_ou_paths = []` and
-   `cortex_registration_role_enabled = false`.
+1. Merge this pull request with `cortex_member_access_enabled = false` and
+   `cortex_registration_role_enabled = false`. The target list
+   (`["Technology Services"]`) has no effect yet.
 2. Apply organisation-security through the usual pipeline. The plan should
    only add the empty `cortex_cloud_connector` secret and the plan-role
    permission to read it. The management-account root is unchanged.
@@ -183,14 +216,14 @@ placeholders.
 
 4. Delete the local file. Never post the ExternalID in Slack, Teams or email.
 
-### Step 3: create the registration role and open the pilot OU
+### Step 3: open Technology Services and create the registration role
 
-1. In a new pull request, set `cortex_registration_role_enabled = true` and add
-   the pilot path(s) to `cortex_target_ou_paths`. These can also be two
-   separate pull requests, registration role first.
+1. In a new pull request, set `cortex_member_access_enabled = true` and
+   `cortex_registration_role_enabled = true`.
 2. Review the organisation-security plan. Expect:
-   - the registration role, with its inline discovery policy and three managed
-     policy attachments;
+   - the registration role with one inline Organizations read policy and no
+     managed policy attachments. Check that its OU and account resources are
+     only Technology Services and its 7 accounts;
    - one `aws_cloudformation_stack_set`;
    - one `aws_cloudformation_stack_set_instance` per path, keyed by the OU
      path.
@@ -205,7 +238,7 @@ placeholders.
 1. Open Settings, Data Sources, add AWS, and choose manual onboarding (the
    `manual_details` route, no CloudFormation, no Lambda).
 2. Enter:
-   - scope: organisation (limited to the pilot OUs if the wizard offers it);
+   - scope: organisational unit, selecting only Technology Services;
    - `account_id`: the organisation-security account ID (this is the
      organisation account);
    - `role_arn`: the `cortex_registration_role_arn` output of
@@ -219,9 +252,11 @@ placeholders.
    `CortexPlatformRole` in each one that the StackSet has reached. Accounts
    outside the listed OUs have no role, so Cortex cannot read them.
 4. Fallback, if the wizard rejects organisation-security because it is not the
-   management account, or organisation discovery fails: register each pilot
-   account at account scope instead, using that account's ID and
-   `arn:aws:iam::<account>:role/CortexPlatformRole`. Do not create a role in
+   management account, or organisation discovery fails: register each of the
+   7 Technology Services accounts at account scope instead, using that
+   account's ID and `arn:aws:iam::<account>:role/CortexPlatformRole`. The
+   registration role is then not needed; set
+   `cortex_registration_role_enabled = false`. Do not create a role in
    the management account without a separate decision. Tell Palo Alto (Q8)
    either way.
 5. Record the onboarding date and scope with the pilot notes.
@@ -271,10 +306,9 @@ placeholders.
    Alto stops using the roles; the roles stay.
 2. Remove access from one OU: delete its path from `cortex_target_ou_paths`
    and apply. The roles are deleted from that OU's accounts.
-3. Remove access everywhere: set `cortex_target_ou_paths = []` and apply. The
-   stack instances and the StackSet are destroyed. Set
-   `cortex_registration_role_enabled = false` and apply to delete the
-   registration role.
+3. Remove access everywhere: set `cortex_member_access_enabled = false` and
+   apply. The registration role, the stack instances and the StackSet are
+   destroyed.
 4. If the pipeline is unavailable: do step 1, then in organisation-security
    open CloudFormation, StackSets, `CortexCloudMemberAccountAccess` (as
    delegated administrator) and delete the stack instances for the affected
@@ -300,7 +334,10 @@ The tests use a mocked AWS provider, so they need no credentials and create
 nothing. They cover OU path resolution at one, two and three levels, blocked
 OUs, the Wiz-parity managed policies, the absence of ReadOnlyAccess,
 `athena:GetNamedQuery`, Lambdas and 12-digit literals in the template, the
-optional scanner role, and invalid inputs. The rendered template is about
+optional scanner role, the registration policy (only DescribeOrganization,
+ListAccounts and ListRoots on `*`; the root used only to walk to the target
+OU; OU and account reads limited to Technology Services in the test), and
+invalid inputs. The rendered template is about
 12 KB, well under the 51,200-byte inline limit.
 
 Local tests are not a substitute for an authenticated plan, IAM policy review

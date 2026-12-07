@@ -42,6 +42,61 @@ locals {
 
   cortex_target_ou_ids = { for path in keys(local.cortex_ou_segments) : path => local.cortex_ou_ids_by_path[path] }
 
+  cortex_ou_arns_by_path = merge(
+    { for name, ou in data.aws_organizations_organizational_unit.cortex_level1 : name => ou.arn },
+    { for path, ou in data.aws_organizations_organizational_unit.cortex_level2 : path => ou.arn },
+    { for path, ou in data.aws_organizations_organizational_unit.cortex_level3 : path => ou.arn },
+  )
+
+  # Target OUs and everything below them: the only OUs and accounts the
+  # registration role may describe or list.
+  cortex_scoped_ou_arns = distinct(concat(
+    [for path in keys(local.cortex_ou_segments) : local.cortex_ou_arns_by_path[path]],
+    flatten([for path, d in data.aws_organizations_organizational_unit_descendant_organizational_units.cortex_target : d.children[*].arn]),
+  ))
+  cortex_scoped_account_arns = distinct(flatten([
+    for path, d in data.aws_organizations_organizational_unit_descendant_accounts.cortex_target : d.accounts[*].arn
+  ]))
+
+  # Organizations read for the registration role, scoped as far as IAM allows
+  # (Service Authorization Reference for AWS Organizations):
+  # - DescribeOrganization, ListRoots, ListAccounts take no resource: org-wide.
+  # - ListChildren and ListOrganizationalUnitsForParent on the root show the
+  #   top-level OUs, which Cortex needs to reach the target OU.
+  # - Everything else is limited to the target OUs, their child OUs and their
+  #   accounts. Accounts that join later are added on the next apply.
+  cortex_registration_org_statements = [
+    {
+      Sid      = "OrganisationWideNoResourceScoping"
+      Effect   = "Allow"
+      Action   = ["organizations:DescribeOrganization", "organizations:ListAccounts", "organizations:ListRoots"]
+      Resource = "*"
+    },
+    {
+      Sid      = "WalkFromRootToTargetOUs"
+      Effect   = "Allow"
+      Action   = ["organizations:ListChildren", "organizations:ListOrganizationalUnitsForParent"]
+      Resource = concat([var.cortex_organization_root_arn], local.cortex_scoped_ou_arns)
+    },
+    {
+      Sid      = "TargetOUsOnly"
+      Effect   = "Allow"
+      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListTagsForResource"]
+      Resource = local.cortex_scoped_ou_arns
+    },
+    {
+      Sid      = "TargetAccountsOnly"
+      Effect   = "Allow"
+      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListTagsForResource"]
+      Resource = local.cortex_scoped_account_arns
+    },
+  ]
+
+  cortex_registration_org_policy = {
+    Version   = "2012-10-17"
+    Statement = [for statement in local.cortex_registration_org_statements : statement if statement.Resource == "*" || length(statement.Resource) > 0]
+  }
+
   cortex_blocked_paths = [
     for path in var.cortex_blocked_ou_paths : lower(join("/", [for name in split("/", path) : trimspace(name)]))
   ]

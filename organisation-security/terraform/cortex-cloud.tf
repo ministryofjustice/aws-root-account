@@ -1,13 +1,15 @@
 # Cortex Cloud member-account access (C156). Visibility is limited to the OU
 # paths in local.cortex_target_ou_paths (locals.tf); nothing is deployed while
-# that list is empty. Runbook: modules/cortex-stackset/README.md.
+# local.cortex_member_access_enabled is false. Runbook:
+# modules/cortex-stackset/README.md.
 module "cortex_stackset" {
   source = "../../modules/cortex-stackset"
   count  = local.cortex_enabled ? 1 : 0
 
-  cortex_organization_root_id = local.organizations_organization.roots[0].id
-  cortex_target_ou_paths      = local.cortex_target_ou_paths
-  cortex_blocked_ou_paths     = local.cortex_blocked_ou_paths
+  cortex_organization_root_id  = local.organizations_organization.roots[0].id
+  cortex_organization_root_arn = local.organizations_organization.roots[0].arn
+  cortex_target_ou_paths       = local.cortex_target_ou_paths
+  cortex_blocked_ou_paths      = local.cortex_blocked_ou_paths
 
   cortex_external_id         = local.cortex_connector.external_id
   cortex_scanner_external_id = lookup(local.cortex_connector, "scanner_external_id", null)

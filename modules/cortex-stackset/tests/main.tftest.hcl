@@ -1,7 +1,21 @@
 mock_provider "aws" {
   mock_data "aws_organizations_organizational_unit" {
     defaults = {
-      id = "ou-mock-00000000"
+      id  = "ou-mock-00000000"
+      arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-mock-00000000"
+    }
+  }
+  mock_data "aws_organizations_organizational_unit_descendant_accounts" {
+    defaults = {
+      accounts = [
+        { arn = "arn:aws:organizations::111111111111:account/o-abcdefghij/222222222222", id = "222222222222", name = "ts-a", email = "a@example.com", status = "ACTIVE", state = "ACTIVE", joined_method = "CREATED", joined_timestamp = "2026-01-01T00:00:00Z" },
+        { arn = "arn:aws:organizations::111111111111:account/o-abcdefghij/333333333333", id = "333333333333", name = "ts-b", email = "b@example.com", status = "ACTIVE", state = "ACTIVE", joined_method = "CREATED", joined_timestamp = "2026-01-01T00:00:00Z" },
+      ]
+    }
+  }
+  mock_data "aws_organizations_organizational_unit_descendant_organizational_units" {
+    defaults = {
+      children = []
     }
   }
 }
@@ -9,26 +23,32 @@ mock_provider "aws" {
 # Distinct mocked IDs so path resolution can be checked level by level.
 override_data {
   target = data.aws_organizations_organizational_unit.cortex_level1["Platforms & Architecture"]
-  values = { id = "ou-aaaa-11111111" }
+  values = { id = "ou-aaaa-11111111", arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-11111111" }
+}
+
+override_data {
+  target = data.aws_organizations_organizational_unit.cortex_level1["Technology Services"]
+  values = { id = "ou-tttt-44444444", arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-tttt-44444444" }
 }
 
 override_data {
   target = data.aws_organizations_organizational_unit.cortex_level2["Platforms & Architecture/Modernisation Platform"]
-  values = { id = "ou-aaaa-22222222" }
+  values = { id = "ou-aaaa-22222222", arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-22222222" }
 }
 
 override_data {
   target = data.aws_organizations_organizational_unit.cortex_level3["Platforms & Architecture/Modernisation Platform/Member"]
-  values = { id = "ou-aaaa-33333333" }
+  values = { id = "ou-aaaa-33333333", arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-33333333" }
 }
 
 variables {
-  cortex_organization_root_id = "r-abcd"
-  cortex_target_ou_paths      = ["Platforms & Architecture/Modernisation Platform"]
-  cortex_external_id          = "00000000-0000-0000-0000-000000000000"
-  cortex_outpost_role_arn     = "arn:aws:iam::999999999999:role/gcp_saas_role"
-  cortex_outpost_account_id   = "999999999999"
-  cortex_kms_account_ads      = "888888888888"
+  cortex_organization_root_id  = "r-abcd"
+  cortex_organization_root_arn = "arn:aws:organizations::111111111111:root/o-abcdefghij/r-abcd"
+  cortex_target_ou_paths       = ["Platforms & Architecture/Modernisation Platform"]
+  cortex_external_id           = "00000000-0000-0000-0000-000000000000"
+  cortex_outpost_role_arn      = "arn:aws:iam::999999999999:role/gcp_saas_role"
+  cortex_outpost_account_id    = "999999999999"
+  cortex_kms_account_ads       = "888888888888"
 }
 
 run "pilot_defaults" {
@@ -196,4 +216,66 @@ run "reject_invalid_identifiers" {
     cortex_outpost_account_id = "123"
   }
   expect_failures = [var.cortex_outpost_role_arn, var.cortex_outpost_account_id]
+}
+
+# Technology Services only, as configured in organisation-security.
+run "registration_policy_scoped_to_target" {
+  command = plan
+
+  variables {
+    cortex_target_ou_paths = ["Technology Services"]
+  }
+
+  assert {
+    condition = (
+      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["Technology Services"] &&
+      aws_cloudformation_stack_set_instance.cortex_ou["Technology Services"].deployment_targets[0].organizational_unit_ids == toset(["ou-tttt-44444444"])
+    )
+    error_message = "Only the Technology Services OU may be targeted."
+  }
+
+  # Only these three Organizations actions may use Resource "*".
+  assert {
+    condition = alltrue([
+      for st in jsondecode(output.cortex_registration_org_policy_json).Statement :
+      st.Resource != "*" || toset(st.Action) == toset(["organizations:DescribeOrganization", "organizations:ListAccounts", "organizations:ListRoots"])
+    ])
+    error_message = "Only DescribeOrganization, ListAccounts and ListRoots may be organisation-wide."
+  }
+
+  # The root is only used to walk down to the target OU.
+  assert {
+    condition = alltrue([
+      for st in jsondecode(output.cortex_registration_org_policy_json).Statement :
+      st.Resource == "*" || !contains(st.Resource, var.cortex_organization_root_arn) || toset(st.Action) == toset(["organizations:ListChildren", "organizations:ListOrganizationalUnitsForParent"])
+    ])
+    error_message = "The root ARN may only be used for ListChildren and ListOrganizationalUnitsForParent."
+  }
+
+  assert {
+    condition = (
+      one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "TargetOUsOnly"]) == ["arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-tttt-44444444"] &&
+      toset(one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "TargetAccountsOnly"])) == toset([
+        "arn:aws:organizations::111111111111:account/o-abcdefghij/222222222222",
+        "arn:aws:organizations::111111111111:account/o-abcdefghij/333333333333",
+      ])
+    )
+    error_message = "OU and account reads must be limited to the target OU and its accounts."
+  }
+
+  assert {
+    condition = alltrue([
+      for st in jsondecode(output.cortex_registration_org_policy_json).Statement :
+      alltrue([for a in st.Action : startswith(a, "organizations:Describe") || startswith(a, "organizations:List")])
+    ])
+    error_message = "The registration policy must be Organizations read-only."
+  }
+}
+
+run "reject_invalid_root_arn" {
+  command = plan
+  variables {
+    cortex_organization_root_arn = "r-abcd"
+  }
+  expect_failures = [var.cortex_organization_root_arn]
 }

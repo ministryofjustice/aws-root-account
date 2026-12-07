@@ -36,3 +36,8 @@ output "cortex_reviewed_vendor_template" {
   }
   description = "Vendor template the policies were derived from."
 }
+
+output "cortex_registration_org_policy_json" {
+  value       = jsonencode(local.cortex_registration_org_policy)
+  description = "Organizations read policy for the registration role, scoped to the target OUs and their accounts where IAM allows."
+}

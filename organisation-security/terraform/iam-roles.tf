@@ -27,17 +27,18 @@ resource "aws_iam_role_policy_attachment" "read_only_role" {
 # CortexPlatformRole #
 ######################
 # Cortex Cloud registration role (C156): this account is entered as the
-# organisation account in the Cortex wizard. Discovery and Organizations read
-# only, at Wiz parity (decision D-64): no disk scanning, no scanner role, no
-# Lambda. Member accounts get their role from module.cortex_stackset.
+# organisation account in the Cortex wizard. Organizations read only, scoped
+# to the target OUs and their accounts where IAM allows (policy built in
+# modules/cortex-stackset). No access to this account's own resources, no disk
+# scanning, no Lambda. Member accounts get their role from the StackSet.
 module "cortex_registration_role" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role"
   version = "~> 6.8"
-  count   = local.cortex_registration_role_enabled ? 1 : 0
+  count   = local.cortex_registration_role_created ? 1 : 0
 
   name            = local.cortex_registration_role_name
   use_name_prefix = false
-  description     = "Cortex Cloud registration role: read-only discovery and organisation enumeration"
+  description     = "Cortex Cloud registration role: Organizations read, scoped to the Cortex target OUs"
 
   trust_policy_permissions = {
     CortexOutpost = {
@@ -54,19 +55,8 @@ module "cortex_registration_role" {
     }
   }
 
-  policies = {
-    ViewOnlyAccess                 = "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"
-    SecurityAudit                  = "arn:aws:iam::aws:policy/SecurityAudit"
-    AWSOrganizationsReadOnlyAccess = "arn:aws:iam::aws:policy/AWSOrganizationsReadOnlyAccess"
-  }
-
-  create_inline_policy = true
-  inline_policy_permissions = {
-    CortexDiscoveryReadMetadata = {
-      actions   = local.cortex_discovery_actions
-      resources = ["*"]
-    }
-  }
+  create_inline_policy           = true
+  source_inline_policy_documents = [module.cortex_stackset[0].cortex_registration_org_policy_json]
 
   tags = merge(local.tags_organisation_management, { managed_by = "paloaltonetworks" })
 }
