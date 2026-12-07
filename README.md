@@ -155,7 +155,11 @@ These services support AWS Organizations integration but are currently **disable
 
 This repository is public, so its GitHub Actions logs and artifacts can be read by anyone with a GitHub account. The plan and apply workflows therefore:
 
-- pipe Terraform stdout **and** stderr through [`scripts/redaction.sh`](scripts/redaction.sh) before anything reaches the log. It replaces account IDs (any standalone 12-digit number, including inside ARNs, lists and names), email addresses, AWS Organizations organisation, OU and root IDs, UUIDs (for example external IDs), resource IDs and AWS credentials with `<REDACTED_...>` tokens. [`scripts/test-redaction.sh`](scripts/test-redaction.sh) checks it against a fixture of synthetic plan lines and runs in CI (`redaction test` workflow) whenever the script changes
+- pipe Terraform stdout **and** stderr through [`scripts/redaction.sh`](scripts/redaction.sh) before anything reaches the log.
+  It replaces account IDs (any standalone 12-digit number, including inside ARNs, lists and names), email addresses,
+  AWS Organizations organisation, OU and root IDs, UUIDs (for example external IDs), resource IDs and AWS credentials with `<REDACTED_...>` tokens.
+  [`scripts/test-redaction.sh`](scripts/test-redaction.sh) checks it against a fixture of synthetic plan lines and runs in CI
+  (`redaction test` workflow) whenever the script changes
 - upload the **unredacted** output with [`scripts/upload-unredacted-output.sh`](scripts/upload-unredacted-output.sh) to the private S3 bucket `moj-aws-root-account-plan-output` in the `organisation-security` account (`eu-west-2`), then delete the local copy. The job summary shows only the object key, `<root>/<plan|apply>/<run id>-<run attempt>.txt`, for example `identity/plan/1234567890-1.txt`
 
 The bucket is defined in [`organisation-security/terraform/s3.tf`](organisation-security/terraform/s3.tf):
