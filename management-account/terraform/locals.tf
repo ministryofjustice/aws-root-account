@@ -3,6 +3,9 @@ locals {
     is-production = false
   }
   tags_business_units = {
+    central digital = merge(local.tags_default, {
+      business-unit = "Central Digital"
+    })
     cica = merge(local.tags_default, {
       business-unit = "CICA"
     })
@@ -15,14 +18,23 @@ locals {
     hq = merge(local.tags_default, {
       business-unit = "HQ"
     })
+    justice ai unit = merge(local.tags_default, {
+      business-unit = "Justice AI Unit"
+    })
     laa = merge(local.tags_default, {
       business-unit = "LAA"
+    })
+    octo = merge(local.tags_default, {
+      business-unit = "OCTO"
     })
     opg = merge(local.tags_default, {
       business-unit = "OPG"
     })
     platforms = merge(local.tags_default, {
       business-unit = "Platforms"
+    })
+    technology services = merge(local.tags_default, {
+      business-unit = "Technology Services"
     })
     yjb = merge(local.tags_default, {
       business-unit = "YJB"
