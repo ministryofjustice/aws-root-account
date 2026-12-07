@@ -81,6 +81,15 @@ data "aws_iam_policy_document" "extra_permissions_plan" {
     ]
     resources = ["arn:aws:iam::${var.organisation_security_account_id}:role/ReadOnly"]
   }
+
+  # Upload unredacted plan output to the private bucket in organisation-security
+  # (organisation-security/terraform/s3.tf). Cross-account, so the bucket policy also has to allow it.
+  # The apply role already has s3:* on all resources.
+  statement {
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["arn:aws:s3:::moj-aws-root-account-plan-output/*"]
+  }
 }
 
 resource "aws_iam_role_policy_attachment" "extra_permissions_plan" {

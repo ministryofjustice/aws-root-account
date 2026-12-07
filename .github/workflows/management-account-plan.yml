@@ -39,7 +39,13 @@ jobs:
         id: plan
         run: |
           set -o pipefail
-          terraform plan -detailed-exitcode | ../../scripts/redaction.sh
+          # stderr is redacted too; the unredacted copy goes to a temp file for the private upload below.
+          terraform plan -detailed-exitcode 2>&1 | tee "$RUNNER_TEMP/terraform-unredacted.txt" | ../../scripts/redaction.sh
+
+      # Unredacted output goes only to the private plan-output bucket (see README), never to this public log.
+      - name: Upload unredacted output to private S3
+        if: always()
+        run: ../../scripts/upload-unredacted-output.sh "$RUNNER_TEMP/terraform-unredacted.txt" "management-account/plan/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
 
       - name: Alert Slack if drift detected on scheduled run
         if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.plan.outputs.exitcode == '2' }}

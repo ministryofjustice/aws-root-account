@@ -151,6 +151,21 @@ These services support AWS Organizations integration but are currently **disable
 
 </details>
 
+## 🔒 Unredacted plan and apply output
+
+This repository is public, so its GitHub Actions logs and artifacts can be read by anyone with a GitHub account. The plan and apply workflows therefore:
+
+- pipe Terraform stdout **and** stderr through [`scripts/redaction.sh`](scripts/redaction.sh) before anything reaches the log. It replaces account IDs (any standalone 12-digit number, including inside ARNs, lists and names), email addresses, AWS Organizations organisation, OU and root IDs, UUIDs (for example external IDs), resource IDs and AWS credentials with `<REDACTED_...>` tokens. [`scripts/test-redaction.sh`](scripts/test-redaction.sh) checks it against a fixture of synthetic plan lines and runs in CI (`redaction test` workflow) whenever the script changes
+- upload the **unredacted** output with [`scripts/upload-unredacted-output.sh`](scripts/upload-unredacted-output.sh) to the private S3 bucket `moj-aws-root-account-plan-output` in the `organisation-security` account (`eu-west-2`), then delete the local copy. The job summary shows only the object key, `<root>/<plan|apply>/<run id>-<run attempt>.txt`, for example `identity/plan/1234567890-1.txt`
+
+The bucket is defined in [`organisation-security/terraform/s3.tf`](organisation-security/terraform/s3.tf):
+
+- **Write:** only the `github-actions-plan` and `github-actions-apply` roles in the management account (used by the `management-account` and `identity` workflows) and in `organisation-security`
+- **Read:** only `AdministratorAccess` SSO users in `organisation-security` (`aws-root-account-admin-team`). Everyone else, including the GitHub Actions roles, is explicitly denied `s3:GetObject*`
+- public access blocked, TLS only, SSE-S3 encryption required on upload, bucket owner enforced, objects expire after 30 days
+
+To read a run's output, sign in to `organisation-security` as `AdministratorAccess`, then download the key shown in the job summary, for example `aws s3 cp s3://moj-aws-root-account-plan-output/identity/plan/1234567890-1.txt -`. If the upload fails (for example before the bucket exists), the job shows a warning and continues, and only the redacted log is available.
+
 ## 🧠 Runbooks
 
 Practical step-by-step guidance for manual or operational tasks.

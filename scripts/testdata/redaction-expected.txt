@@ -1,0 +1,35 @@
+# Synthetic Terraform plan/apply lines. All values are fake (repeated digits, example.com).
+aws_organizations_account.example: Refreshing state... [id=<REDACTED>]
+      + account_id = "<REDACTED_ACCOUNT_ID>"
+      ~ account_ids = ["<REDACTED_ACCOUNT_ID>", "<REDACTED_ACCOUNT_ID>", "<REDACTED_ACCOUNT_ID>"]
+      + bucket     = "moj-<REDACTED_ACCOUNT_ID>-bucket"
+      + bucket     = "cloudtrail_<REDACTED_ACCOUNT_ID>_logs"
+      + role_arn   = "arn:aws:iam::<REDACTED_ACCOUNT_ID>:role/github-actions-plan"
+      + kms_arn    = "arn:aws:kms:eu-west-2:<REDACTED_ACCOUNT_ID>:key/<REDACTED_UUID>"
+      + principals = "arn:aws:iam::<REDACTED_ACCOUNT_ID>:root,arn:aws:iam::<REDACTED_ACCOUNT_ID>:root"
+      + email      = "<REDACTED_EMAIL>"
+      + "email"    = "<REDACTED_EMAIL>"
+      + contact    = "Owner <<REDACTED_EMAIL>>"
+      + external_id = "<REDACTED_UUID>"
+      + org_arn    = "arn:aws:organizations::<REDACTED_ACCOUNT_ID>:organization/<REDACTED_ORG_ID>"
+      + ou_arn     = "arn:aws:organizations::<REDACTED_ACCOUNT_ID>:ou/<REDACTED_ORG_ID>/<REDACTED_OU_ID>"
+      + parent_id  = "<REDACTED_ROOT_ID>"
+      + target_ids = ["<REDACTED_OU_ID>", "<REDACTED_OU_ID>"]
+      + "id"       = "<REDACTED_ACCOUNT_ID>"
+AWS_ACCESS_KEY_ID=<REDACTED>
+AWS_SECRET_ACCESS_KEY=<REDACTED>
+Error: AccessDenied: User: arn:aws:sts::<REDACTED_ACCOUNT_ID>:assumed-role/github-actions-plan/GitHubActionsPlan is not authorized
+      ~ account_ids = [
+          - "<REDACTED_ACCOUNT_ID>",
+          + "<REDACTED_ACCOUNT_ID>",
+        ]
+aws_inspector2_enabler.example: Refreshing state... [id=<REDACTED>]
+      ~ id = "<REDACTED_ACCOUNT_ID>:<REDACTED_ACCOUNT_ID>:<REDACTED_ACCOUNT_ID>:<REDACTED_ACCOUNT_ID>-EC2:ECR:LAMBDA"
+# Must NOT be redacted: 11- and 13-digit numbers, ordinary words containing o-/r-/ou-.
+      + timeout_ms = 1111111111111
+      + size       = 11111111111
+      + name       = "auto-scaling-group-for-each"
+      + name       = "proto-abcdefghijkl"
+      + name       = "router-abcd"
+      + name       = "my-ou-ab12-cdefgh34"
+Plan: 3 to add, 1 to change, 0 to destroy.

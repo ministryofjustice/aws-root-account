@@ -37,12 +37,17 @@ jobs:
       - name: Terraform plan
         run: |
           set -o pipefail
-          terraform plan | ../../scripts/redaction.sh
+          terraform plan 2>&1 | tee -a "$RUNNER_TEMP/terraform-unredacted.txt" | ../../scripts/redaction.sh
       - name: Terraform apply
         run: |
           set -o pipefail
-          terraform apply -auto-approve | ../../scripts/redaction.sh
+          terraform apply -auto-approve 2>&1 | tee -a "$RUNNER_TEMP/terraform-unredacted.txt" | ../../scripts/redaction.sh
         if: github.event.ref == 'refs/heads/main'
+
+      # Unredacted output goes only to the private plan-output bucket (see README), never to this public log.
+      - name: Upload unredacted output to private S3
+        if: always()
+        run: ../../scripts/upload-unredacted-output.sh "$RUNNER_TEMP/terraform-unredacted.txt" "management-account/apply/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
 
       - name: Slack failure notification
         if: ${{ failure() && github.ref == 'refs/heads/main' }}

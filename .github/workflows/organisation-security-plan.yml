@@ -39,7 +39,13 @@ jobs:
         id: plan
         run: |
           set -o pipefail
-          terraform plan -detailed-exitcode | ../../scripts/redaction.sh | tee plan-output.txt
+          # stderr is redacted too; the unredacted copy goes to a temp file for the private upload below.
+          terraform plan -detailed-exitcode 2>&1 | tee "$RUNNER_TEMP/terraform-unredacted.txt" | ../../scripts/redaction.sh | tee plan-output.txt
+
+      # Unredacted output goes only to the private plan-output bucket (see README), never to this public log.
+      - name: Upload unredacted output to private S3
+        if: always()
+        run: ../../scripts/upload-unredacted-output.sh "$RUNNER_TEMP/terraform-unredacted.txt" "organisation-security/plan/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
 
       # The wiz_template_current check only warns, so it does not change the plan exit code.
       - name: Check Wiz member template version

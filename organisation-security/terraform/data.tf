@@ -1,5 +1,7 @@
 data "aws_caller_identity" "current" {}
 
+data "aws_partition" "current" {}
+
 data "aws_organizations_organizational_units" "organizational_units" {
   parent_id = local.organizations_organization.roots[0].id
 }
