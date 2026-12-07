@@ -3,40 +3,40 @@ locals {
     is-production = false
   }
   tags_business_units = {
-    central digital = merge(local.tags_default, {
+    "central digital" = merge(local.tags_default, {
       business-unit = "Central Digital"
     })
-    cica = merge(local.tags_default, {
+    "cica" = merge(local.tags_default, {
       business-unit = "CICA"
     })
-    hmcts = merge(local.tags_default, {
+    "hmcts" = merge(local.tags_default, {
       business-unit = "HMCTS"
     })
-    hmpps = merge(local.tags_default, {
+    "hmpps" = merge(local.tags_default, {
       business-unit = "HMPPS"
     })
-    hq = merge(local.tags_default, {
+    "hq" = merge(local.tags_default, {
       business-unit = "HQ"
     })
-    justice ai unit = merge(local.tags_default, {
+    "justice ai unit" = merge(local.tags_default, {
       business-unit = "Justice AI Unit"
     })
-    laa = merge(local.tags_default, {
+    "laa" = merge(local.tags_default, {
       business-unit = "LAA"
     })
-    octo = merge(local.tags_default, {
+    "octo" = merge(local.tags_default, {
       business-unit = "OCTO"
     })
-    opg = merge(local.tags_default, {
+    "opg" = merge(local.tags_default, {
       business-unit = "OPG"
     })
-    platforms = merge(local.tags_default, {
+    "platforms" = merge(local.tags_default, {
       business-unit = "Platforms"
     })
-    technology services = merge(local.tags_default, {
+    "technology services" = merge(local.tags_default, {
       business-unit = "Technology Services"
     })
-    yjb = merge(local.tags_default, {
+    "yjb" = merge(local.tags_default, {
       business-unit = "YJB"
     })
   }
