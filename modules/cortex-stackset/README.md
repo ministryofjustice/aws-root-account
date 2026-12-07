@@ -117,11 +117,15 @@ A nested OU is written as a path, for example
 
 - Each entry is an OU name path from the root, one to three levels deep,
   separated by `/`. Names must match the OU names exactly.
-- Each entry includes all OUs and accounts below it.
+- Each entry includes all OUs and accounts below it, so entries must not
+  overlap: list an OU or OUs below it, not both.
 - Names are resolved to OU IDs when Terraform plans, so no IDs are committed.
   A misspelt or missing name fails the plan.
-- `cortex_blocked_ou_paths` (default `["OPG"]`) can never be targeted, directly
-  or through a child path. Remove an entry only once it is approved.
+- `cortex_blocked_ou_paths` (default `["OPG"]`) can never be reached. A target
+  equal to, below or above a blocked path fails the plan (a parent target
+  would deploy into the blocked OU). Remove an entry only once it is approved.
+- Stack instances are keyed by the resolved OU ID, so if a name path ever
+  resolves to a different OU, the plan replaces the instance.
 - An empty list, or `cortex_member_access_enabled = false`, deploys nothing.
 
 ### Other switches
@@ -158,7 +162,7 @@ AWS Organizations
 | Actions | Resources | What Cortex can see |
 | --- | --- | --- |
 | `DescribeOrganization`, `ListAccounts`, `ListRoots` | `*` (these actions cannot be scoped) | The organisation ID and management account, the root, and the ID, name, email and status of every account in the organisation |
-| `ListChildren`, `ListOrganizationalUnitsForParent` | root, target OUs and their child OUs | The IDs and names of top-level OUs (needed to reach the target OU), and what is inside the target OUs |
+| `ListChildren`, `ListOrganizationalUnitsForParent` | root, ancestor OUs of nested targets, target OUs and their child OUs | The OUs on the way down from the root (needed to reach the target OU), and what is inside the target OUs |
 | `DescribeOrganizationalUnit`, `ListAccountsForParent`, `ListParents`, `ListTagsForResource` | target OUs and their child OUs | Details, accounts and tags of the target OUs only |
 | `DescribeAccount`, `ListParents`, `ListTagsForResource` | accounts in the target OUs | Details and tags of those accounts only |
 
@@ -258,8 +262,8 @@ placeholders.
      managed policy attachments. Check that its OU and account resources are
      only Technology Services and its 7 accounts;
    - one `aws_cloudformation_stack_set`;
-   - one `aws_cloudformation_stack_set_instance` per path, keyed by the OU
-     path.
+   - one `aws_cloudformation_stack_set_instance` per path, keyed by the
+     resolved OU ID.
 
    Check that the template has only IAM roles and managed policies, and that
    no other root changes.
@@ -367,7 +371,9 @@ python3 -I -B -m unittest discover -s upstream-check/tests -v
 The Terraform tests use a mocked AWS provider, so they need no credentials and
 create nothing. They cover:
 
-- OU path resolution at one, two and three levels, and blocked OUs;
+- OU path resolution at one, two and three levels, overlapping targets,
+  blocked OUs (equal, below and above), and instance keys changing when a
+  path resolves to a different OU;
 - the rendered template, compared with the committed snapshots
   `tests/rendered-member-template.json` (scanner off) and
   `tests/rendered-member-template-scanner.json` (scanner on), so any template

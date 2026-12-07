@@ -41,11 +41,21 @@ locals {
 
   cortex_target_ou_ids = { for path in keys(local.cortex_ou_segments) : path => local.cortex_ou_ids_by_path[path] }
 
+  # Stack instances are keyed by OU ID, so a path resolving to another OU
+  # replaces the instance.
+  cortex_target_ous_by_id = { for path, id in local.cortex_target_ou_ids : id => path }
+
   cortex_ou_arns_by_path = merge(
     { for name, ou in data.aws_organizations_organizational_unit.cortex_level1 : name => ou.arn },
     { for path, ou in data.aws_organizations_organizational_unit.cortex_level2 : path => ou.arn },
     { for path, ou in data.aws_organizations_organizational_unit.cortex_level3 : path => ou.arn },
   )
+
+  # Ancestors of nested targets (every resolved OU on the way down that is not
+  # itself a target): needed only to walk from the root to the target.
+  cortex_ancestor_ou_arns = [
+    for path, arn in local.cortex_ou_arns_by_path : arn if !contains(keys(local.cortex_ou_segments), path)
+  ]
 
   # Target OUs and everything below them: the only OUs and accounts the
   # registration role may describe or list.
@@ -60,8 +70,9 @@ locals {
   # Organizations read for the registration role, scoped as far as IAM allows
   # (Service Authorization Reference for AWS Organizations):
   # - DescribeOrganization, ListRoots, ListAccounts take no resource: org-wide.
-  # - ListChildren and ListOrganizationalUnitsForParent on the root show the
-  #   top-level OUs, which Cortex needs to reach the target OU.
+  # - ListChildren and ListOrganizationalUnitsForParent on the root and on any
+  #   ancestor OUs of a nested target show the OUs on the way down, which
+  #   Cortex needs to reach the target OU.
   # - Everything else is limited to the target OUs, their child OUs and their
   #   accounts. Accounts that join later are added on the next apply.
   cortex_registration_org_statements = [
@@ -75,7 +86,7 @@ locals {
       Sid      = "WalkFromRootToTargetOUs"
       Effect   = "Allow"
       Action   = ["organizations:ListChildren", "organizations:ListOrganizationalUnitsForParent"]
-      Resource = concat([var.cortex_organization_root_arn], local.cortex_scoped_ou_arns)
+      Resource = concat([var.cortex_organization_root_arn], local.cortex_ancestor_ou_arns, local.cortex_scoped_ou_arns)
     },
     {
       Sid      = "TargetOUsOnly"
@@ -102,7 +113,9 @@ locals {
 
   cortex_blocked_targets = [
     for path in keys(local.cortex_ou_segments) : path
-    if anytrue([for blocked in local.cortex_blocked_paths : lower(path) == blocked || startswith(lower(path), "${blocked}/")])
+    # Equal to, below, or above a blocked path: StackSets deploy to every OU
+    # under a target, so a broader target would reach the blocked OU too.
+    if anytrue([for blocked in local.cortex_blocked_paths : lower(path) == blocked || startswith(lower(path), "${blocked}/") || startswith(blocked, "${lower(path)}/")])
   ]
 
   # Stack parameters. Identifiers and the ExternalID are passed as parameters

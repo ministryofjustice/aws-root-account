@@ -1,7 +1,9 @@
-# One deployment target per OU path, keyed by the OU name path, so adding or
-# removing an OU creates or destroys only that OU's instance.
+# One deployment target per OU, keyed by the resolved OU ID (as wiz-stackset),
+# so adding or removing an OU creates or destroys only that OU's instance, and
+# a name path that resolves to a different OU replaces the instance instead of
+# being hidden by ignore_changes below.
 resource "aws_cloudformation_stack_set_instance" "cortex_ou" {
-  for_each = local.cortex_target_ou_ids
+  for_each = local.cortex_target_ous_by_id
 
   call_as                   = "DELEGATED_ADMIN"
   stack_set_name            = aws_cloudformation_stack_set.cortex.name
@@ -9,7 +11,7 @@ resource "aws_cloudformation_stack_set_instance" "cortex_ou" {
   retain_stack              = var.cortex_retain_on_target_destroy
 
   deployment_targets {
-    organizational_unit_ids = [each.value]
+    organizational_unit_ids = [each.key]
   }
 
   operation_preferences {

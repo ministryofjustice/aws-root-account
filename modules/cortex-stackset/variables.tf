@@ -32,12 +32,21 @@ variable "cortex_target_ou_paths" {
     ])) == length(var.cortex_target_ou_paths)
     error_message = "OU paths must be unique."
   }
+  validation {
+    condition = alltrue(flatten([
+      for a in var.cortex_target_ou_paths : [
+        for b in var.cortex_target_ou_paths :
+        !startswith(lower(join("/", [for name in split("/", a) : trimspace(name)])), "${lower(join("/", [for name in split("/", b) : trimspace(name)]))}/")
+      ]
+    ]))
+    error_message = "OU paths must not overlap: list either an OU or OUs below it, not both. Each target already includes everything below it."
+  }
 }
 
 variable "cortex_blocked_ou_paths" {
   type        = list(string)
   default     = []
-  description = "OU name paths that must never be targeted, directly or through a descendant path (e.g. OPG until its approval)."
+  description = "OU name paths that must never be reached: targets equal to, below or above these fail (e.g. OPG until its approval)."
 }
 
 variable "cortex_external_id" {

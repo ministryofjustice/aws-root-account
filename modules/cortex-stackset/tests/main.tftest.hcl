@@ -67,9 +67,9 @@ run "pilot_defaults" {
 
   assert {
     condition = (
-      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["Platforms & Architecture/Modernisation Platform"] &&
-      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture/Modernisation Platform"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-22222222"]) &&
-      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture/Modernisation Platform"].stack_set_instance_region == "eu-west-2"
+      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["ou-aaaa-22222222"] &&
+      aws_cloudformation_stack_set_instance.cortex_ou["ou-aaaa-22222222"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-22222222"]) &&
+      aws_cloudformation_stack_set_instance.cortex_ou["ou-aaaa-22222222"].stack_set_instance_region == "eu-west-2"
     )
     error_message = "A two-level OU path must resolve to the child OU ID and deploy to eu-west-2 only."
   }
@@ -137,22 +137,111 @@ run "pilot_defaults" {
   }
 }
 
-run "resolves_each_level" {
+run "resolves_one_level" {
   command = plan
 
   variables {
-    cortex_target_ou_paths = [
-      "Platforms & Architecture",
-      " Platforms & Architecture / Modernisation Platform / Member ",
-    ]
+    cortex_target_ou_paths = ["Platforms & Architecture"]
+  }
+
+  assert {
+    condition     = keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["ou-aaaa-11111111"]
+    error_message = "A one-level path must resolve to the top-level OU ID."
+  }
+}
+
+run "resolves_three_levels" {
+  command = plan
+
+  variables {
+    cortex_target_ou_paths = [" Platforms & Architecture / Modernisation Platform / Member "]
   }
 
   assert {
     condition = (
-      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-11111111"]) &&
-      aws_cloudformation_stack_set_instance.cortex_ou["Platforms & Architecture/Modernisation Platform/Member"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-33333333"])
+      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["ou-aaaa-33333333"] &&
+      aws_cloudformation_stack_set_instance.cortex_ou["ou-aaaa-33333333"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-33333333"])
     )
-    error_message = "One- and three-level paths (with stray spaces) must resolve to the right OU IDs."
+    error_message = "A three-level path (with stray spaces) must resolve to the right OU ID."
+  }
+}
+
+# Instances are keyed by OU ID: if the same name path resolves to a different
+# OU, the instance address changes, so Terraform replaces it rather than
+# hiding the change behind ignore_changes.
+run "path_resolving_to_new_ou_changes_instance" {
+  command = plan
+
+  override_data {
+    target = data.aws_organizations_organizational_unit.cortex_level2["Platforms & Architecture/Modernisation Platform"]
+    values = { id = "ou-aaaa-99999999", arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-99999999" }
+  }
+
+  assert {
+    condition = (
+      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["ou-aaaa-99999999"] &&
+      aws_cloudformation_stack_set_instance.cortex_ou["ou-aaaa-99999999"].deployment_targets[0].organizational_unit_ids == toset(["ou-aaaa-99999999"])
+    )
+    error_message = "A path resolving to a different OU must produce a differently keyed instance."
+  }
+}
+
+run "reject_overlapping_targets" {
+  command = plan
+  variables {
+    cortex_target_ou_paths = ["Platforms & Architecture", "Platforms & Architecture/Modernisation Platform"]
+  }
+  expect_failures = [var.cortex_target_ou_paths]
+}
+
+run "reject_overlapping_targets_reversed" {
+  command = plan
+  variables {
+    cortex_target_ou_paths = ["platforms & architecture/modernisation platform/member", "Platforms & Architecture"]
+  }
+  expect_failures = [var.cortex_target_ou_paths]
+}
+
+run "reject_target_below_blocked" {
+  command = plan
+  variables {
+    cortex_blocked_ou_paths = ["Platforms & Architecture"]
+  }
+  expect_failures = [aws_cloudformation_stack_set.cortex]
+}
+
+run "reject_target_above_blocked" {
+  command = plan
+  variables {
+    cortex_target_ou_paths  = ["Platforms & Architecture"]
+    cortex_blocked_ou_paths = ["Platforms & Architecture/Modernisation Platform"]
+  }
+  expect_failures = [aws_cloudformation_stack_set.cortex]
+}
+
+run "allow_sibling_of_blocked" {
+  command = plan
+  variables {
+    cortex_target_ou_paths  = ["Technology Services"]
+    cortex_blocked_ou_paths = ["Platforms & Architecture/Modernisation Platform", "Technology"]
+  }
+  assert {
+    condition     = keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["ou-tttt-44444444"]
+    error_message = "A target outside every blocked path (including a name-prefix lookalike) must be allowed."
+  }
+}
+
+# Nested target: the parent OU is reachable for traversal only.
+run "registration_policy_nested_target" {
+  command = plan
+
+  assert {
+    condition = (
+      contains(one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "WalkFromRootToTargetOUs"]), "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-11111111") &&
+      contains(one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "WalkFromRootToTargetOUs"]), "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-22222222") &&
+      one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "TargetOUsOnly"]) == ["arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-aaaa-22222222"]
+    )
+    error_message = "Ancestor OUs must be in the traversal statement only; OU detail reads stay on the target subtree."
   }
 }
 
@@ -197,7 +286,7 @@ run "reject_scanner_without_arns" {
   expect_failures = [aws_cloudformation_stack_set.cortex]
 }
 
-run "reject_blocked_ou" {
+run "reject_blocked_ou_equal" {
   command = plan
   variables {
     cortex_blocked_ou_paths = ["platforms & architecture"]
@@ -256,8 +345,8 @@ run "registration_policy_scoped_to_target" {
 
   assert {
     condition = (
-      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["Technology Services"] &&
-      aws_cloudformation_stack_set_instance.cortex_ou["Technology Services"].deployment_targets[0].organizational_unit_ids == toset(["ou-tttt-44444444"])
+      keys(aws_cloudformation_stack_set_instance.cortex_ou) == ["ou-tttt-44444444"] &&
+      aws_cloudformation_stack_set_instance.cortex_ou["ou-tttt-44444444"].deployment_targets[0].organizational_unit_ids == toset(["ou-tttt-44444444"])
     )
     error_message = "Only the Technology Services OU may be targeted."
   }
