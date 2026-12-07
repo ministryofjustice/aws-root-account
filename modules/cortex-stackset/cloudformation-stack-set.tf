@@ -34,6 +34,14 @@ resource "aws_cloudformation_stack_set" "cortex" {
       error_message = "cortex-aws-member.sanitised.json contains a 12-digit number, URL, signature or UUID. Re-sanitise it with upstream-check/sanitise.py; never commit identifiers."
     }
     precondition {
+      condition     = toset(keys(local.cortex_member_template.Parameters)) == toset(keys(local.cortex_template_overrides.parameters))
+      error_message = "The HCL template's parameter names differ from cortex_template_overrides.parameters."
+    }
+    precondition {
+      condition     = toset(keys(local.cortex_parameters)) == toset(keys(local.cortex_member_template.Parameters))
+      error_message = "Stack parameter values do not match the template's parameter names. Every template parameter needs a value and every value a parameter."
+    }
+    precondition {
       condition     = jsonencode(local.cortex_member_template) == jsonencode(local.cortex_expected_template)
       error_message = "The HCL template differs from the sanitised vendor reference with cortex_template_overrides applied. Record the difference in cortex_template_overrides or correct the HCL."
     }

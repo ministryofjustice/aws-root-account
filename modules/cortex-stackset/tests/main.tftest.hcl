@@ -307,3 +307,54 @@ run "reject_invalid_root_arn" {
   }
   expect_failures = [var.cortex_organization_root_arn]
 }
+
+# Parameter names, scanner off and on: the HCL template, the expected
+# overrides and the supplied values must all agree.
+run "parameter_names_scanner_off" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(keys(local.cortex_member_template.Parameters)) == toset(["ExternalID", "OutpostRoleArn", "OutpostAccountId", "KmsAccountADS", "CortexPlatformRoleName"]) &&
+      toset(keys(local.cortex_member_template.Parameters)) == toset(keys(local.cortex_template_overrides.parameters))
+    )
+    error_message = "Scanner-off parameter names must match the expected set."
+  }
+}
+
+run "parameter_names_scanner_on" {
+  command = plan
+
+  variables {
+    cortex_registry_serverless_scanning_enabled = true
+    cortex_scanner_role_arns                    = ["arn:aws:iam::999999999999:role/registry_scanner"]
+  }
+
+  assert {
+    condition = (
+      toset(keys(local.cortex_member_template.Parameters)) == toset(["ExternalID", "OutpostRoleArn", "OutpostAccountId", "KmsAccountADS", "CortexPlatformRoleName", "CortexPlatformScannerRoleName", "ScannerRoleArns"]) &&
+      toset(keys(local.cortex_member_template.Parameters)) == toset(keys(local.cortex_template_overrides.parameters)) &&
+      toset(keys(aws_cloudformation_stack_set.cortex.parameters)) == toset(keys(local.cortex_member_template.Parameters))
+    )
+    error_message = "Scanner-on parameter names must match the expected set and the supplied values."
+  }
+}
+
+# The equality precondition compares parameter attributes, not just names:
+# the HCL template with NoEcho dropped from ExternalID must not equal the
+# expected template.
+run "equality_detects_parameter_attribute_change" {
+  command = plan
+
+  assert {
+    condition = (
+      jsonencode(local.cortex_member_template) == jsonencode(local.cortex_expected_template) &&
+      jsonencode(merge(local.cortex_member_template, {
+        Parameters = merge(local.cortex_member_template.Parameters, {
+          ExternalID = { for k, v in local.cortex_member_template.Parameters.ExternalID : k => v if k != "NoEcho" }
+        })
+      })) != jsonencode(local.cortex_expected_template)
+    )
+    error_message = "Dropping NoEcho from ExternalID must break the template equality check."
+  }
+}

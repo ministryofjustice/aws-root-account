@@ -321,7 +321,48 @@ locals {
   cortex_member_template = {
     AWSTemplateFormatVersion = "2010-09-09"
     Description              = "Cortex XDR Cloud Role to set read permissions"
-    Parameters               = local.cortex_template_overrides.parameters
+    Parameters = merge(
+      {
+        ExternalID = {
+          Type        = "String"
+          NoEcho      = true
+          MinLength   = 1
+          Description = "ExternalID entered in the Cortex onboarding wizard"
+        }
+        OutpostRoleArn = {
+          Type        = "String"
+          Description = "identifiers.OutpostRoleArn from the Cortex setup JSON"
+        }
+        OutpostAccountId = {
+          Type           = "String"
+          NoEcho         = true
+          AllowedPattern = "[0-9]{12}"
+          Description    = "identifiers.OutpostAccountId"
+        }
+        KmsAccountADS = {
+          Type           = "String"
+          NoEcho         = true
+          AllowedPattern = "[0-9]{12}"
+          Description    = "identifiers.KmsAccountADS"
+        }
+        CortexPlatformRoleName = {
+          Type           = "String"
+          AllowedPattern = "[-_a-zA-Z0-9]+"
+          Description    = "Platform role name entered in Cortex"
+        }
+      },
+      var.cortex_registry_serverless_scanning_enabled ? {
+        CortexPlatformScannerRoleName = {
+          Type           = "String"
+          AllowedPattern = "[-_a-zA-Z0-9]+"
+          Description    = "Scanner role name entered in Cortex"
+        }
+        ScannerRoleArns = {
+          Type        = "CommaDelimitedList"
+          Description = "identifiers.ScannerRoleArn from the Cortex setup JSON"
+        }
+      } : {}
+    )
     Resources = merge(
       {
         CortexPlatformRole = {
