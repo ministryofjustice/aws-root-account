@@ -282,8 +282,8 @@ locals {
   cortex_blocked_ou_paths = concat(["OPG"], local.cortex_registration_role_enabled ? ["Organisation Management"] : [])
 
   # CortexPlatformScannerRole for container registry and Lambda code scanning
-  # (ECR image and Lambda code reads only). Off for the pilot.
-  cortex_registry_serverless_scanning_enabled = false
+  # (ECR image and Lambda code reads only), at Wiz parity.
+  cortex_registry_serverless_scanning_enabled = true
 
   cortex_enabled                   = local.cortex_member_access_enabled && length(local.cortex_target_ou_paths) > 0
   cortex_registration_role_created = local.cortex_registration_role_enabled && local.cortex_enabled

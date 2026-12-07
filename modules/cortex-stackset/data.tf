@@ -21,16 +21,3 @@ data "aws_organizations_organizational_unit" "cortex_level3" {
   name      = each.value.name
 }
 
-# Accounts and child OUs under each target OU, for the registration role's
-# Organizations read policy (resource-level scoping).
-data "aws_organizations_organizational_unit_descendant_accounts" "cortex_target" {
-  for_each = local.cortex_target_ou_ids
-
-  parent_id = each.value
-}
-
-data "aws_organizations_organizational_unit_descendant_organizational_units" "cortex_target" {
-  for_each = local.cortex_target_ou_ids
-
-  parent_id = each.value
-}

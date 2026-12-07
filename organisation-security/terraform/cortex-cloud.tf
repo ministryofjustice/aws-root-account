@@ -6,10 +6,9 @@ module "cortex_stackset" {
   source = "../../modules/cortex-stackset"
   count  = local.cortex_enabled ? 1 : 0
 
-  cortex_organization_root_id  = local.organizations_organization.roots[0].id
-  cortex_organization_root_arn = local.organizations_organization.roots[0].arn
-  cortex_target_ou_paths       = local.cortex_target_ou_paths
-  cortex_blocked_ou_paths      = local.cortex_blocked_ou_paths
+  cortex_organization_root_id = local.organizations_organization.roots[0].id
+  cortex_target_ou_paths      = local.cortex_target_ou_paths
+  cortex_blocked_ou_paths     = local.cortex_blocked_ou_paths
 
   cortex_external_id        = local.cortex_connector.external_id
   cortex_outpost_role_arn   = local.cortex_connector.outpost_role_arn

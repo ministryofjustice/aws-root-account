@@ -7,15 +7,6 @@ variable "cortex_organization_root_id" {
   }
 }
 
-variable "cortex_organization_root_arn" {
-  type        = string
-  description = "Organisation root ARN. Used to scope the registration role's Organizations read policy."
-  validation {
-    condition     = can(regex("^arn:aws:organizations::[0-9]{12}:root/o-[a-z0-9]{10,32}/r-[a-z0-9]{4,32}$", var.cortex_organization_root_arn))
-    error_message = "Supply the organisation root ARN (arn:aws:organizations::...:root/o-.../r-...)."
-  }
-}
-
 variable "cortex_target_ou_paths" {
   type        = list(string)
   description = "OU name paths to deploy to, e.g. \"Platforms & Architecture/Modernisation Platform\". Up to three levels below the root. Each path includes its descendant OUs."
