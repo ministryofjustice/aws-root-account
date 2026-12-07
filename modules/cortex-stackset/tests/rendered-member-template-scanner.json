@@ -578,24 +578,7 @@
             "Ref": "CortexDISCOVERYPolicy"
           }
         ],
-        "Policies": [
-          {
-            "PolicyDocument": {
-              "Statement": [
-                {
-                  "Action": [
-                    "cloudtrail:*"
-                  ],
-                  "Effect": "Deny",
-                  "Resource": "*",
-                  "Sid": "DenyAllCloudTrail"
-                }
-              ],
-              "Version": "2012-10-17"
-            },
-            "PolicyName": "Cortex-Deny-CloudTrail"
-          }
-        ],
+        "Policies": [],
         "RoleName": {
           "Fn::Sub": "${CortexPlatformRoleName}"
         },

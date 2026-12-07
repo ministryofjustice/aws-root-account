@@ -355,7 +355,7 @@ run "registration_policy_scoped_to_target" {
   assert {
     condition = alltrue([
       for st in jsondecode(output.cortex_registration_org_policy_json).Statement :
-      st.Effect == "Deny" || st.Resource != "*" || toset(st.Action) == toset(["organizations:DescribeOrganization", "organizations:ListAccounts", "organizations:ListRoots"])
+      st.Resource != "*" || toset(st.Action) == toset(["organizations:DescribeOrganization", "organizations:ListAccounts", "organizations:ListRoots"])
     ])
     error_message = "Only DescribeOrganization, ListAccounts and ListRoots may be organisation-wide."
   }
@@ -383,18 +383,9 @@ run "registration_policy_scoped_to_target" {
   assert {
     condition = alltrue([
       for st in jsondecode(output.cortex_registration_org_policy_json).Statement :
-      st.Effect == "Deny" || alltrue([for a in st.Action : startswith(a, "organizations:Describe") || startswith(a, "organizations:List")])
+      alltrue([for a in st.Action : startswith(a, "organizations:Describe") || startswith(a, "organizations:List")])
     ])
     error_message = "The registration policy must be Organizations read-only."
-  }
-
-  # No CloudTrail access for either Cortex role, whatever is allowed elsewhere.
-  assert {
-    condition = (
-      contains(jsondecode(output.cortex_registration_org_policy_json).Statement, { Sid = "DenyAllCloudTrail", Effect = "Deny", Action = ["cloudtrail:*"], Resource = "*" }) &&
-      jsondecode(aws_cloudformation_stack_set.cortex.template_body).Resources.CortexPlatformRole.Properties.Policies[0].PolicyDocument.Statement == [{ Sid = "DenyAllCloudTrail", Effect = "Deny", Action = ["cloudtrail:*"], Resource = "*" }]
-    )
-    error_message = "Both Cortex roles must explicitly deny cloudtrail:*."
   }
 }
 
