@@ -5,7 +5,7 @@ resource "aws_ce_cost_category" "service_area" {
   default_value   = "Unallocated"
 
   effective_start = formatdate(
-    "2025-12-01T00:00:00Z",
+    "YYYY-MM-'01T00:00:00Z'",
     time_rotating.service_area_effective_start.rfc3339
   )
 
