@@ -1,8 +1,7 @@
 resource "aws_ce_cost_category" "service_area" {
-
-  name            = "Service Area"
-  rule_version    = "CostCategoryExpression.v1"
-  default_value   = "Unallocated"
+  name          = "Service Area"
+  rule_version  = "CostCategoryExpression.v1"
+  default_value = "Unallocated"
 
   effective_start = formatdate(
     "YYYY-MM-'01T00:00:00Z'",
@@ -21,12 +20,8 @@ resource "aws_ce_cost_category" "service_area" {
 
       rule {
         cost_category {
-          key = "Business Unit"
-
-          values = [
-            rule.key
-          ]
-
+          key           = "Business Unit"
+          values        = [rule.key]
           match_options = ["EQUALS"]
         }
       }
@@ -43,21 +38,16 @@ resource "aws_ce_cost_category" "service_area" {
     rule {
       and {
         cost_category {
-          key = "Business Unit"
-
-          values = ["OCTO"]
-
+          key           = "Business Unit"
+          values        = ["OCTO"]
           match_options = ["EQUALS"]
         }
+      }
 
+      and {
         tags {
-          key = "service-area"
-
-          values = [
-            "Hosting",
-            "hosting"
-          ]
-
+          key           = "service-area"
+          values        = ["Hosting", "hosting"]
           match_options = ["EQUALS"]
         }
       }
@@ -67,26 +57,28 @@ resource "aws_ce_cost_category" "service_area" {
   #
   # OCTO Hosting via Account service-area Tag
   #
-  rule {
-    type  = "REGULAR"
-    value = "Hosting"
+  dynamic "rule" {
+    for_each = length(local.octo_hosting_account_ids) > 0 ? [true] : []
 
-    rule {
-      and {
-        cost_category {
-          key = "Business Unit"
+    content {
+      type  = "REGULAR"
+      value = "Hosting"
 
-          values = ["OCTO"]
-
-          match_options = ["EQUALS"]
+      rule {
+        and {
+          cost_category {
+            key           = "Business Unit"
+            values        = ["OCTO"]
+            match_options = ["EQUALS"]
+          }
         }
 
-        dimension {
-          key = "LINKED_ACCOUNT"
-
-          values = local.octo_hosting_account_ids
-
-          match_options = ["EQUALS"]
+        and {
+          dimension {
+            key           = "LINKED_ACCOUNT"
+            values        = local.octo_hosting_account_ids
+            match_options = ["EQUALS"]
+          }
         }
       }
     }
@@ -102,18 +94,16 @@ resource "aws_ce_cost_category" "service_area" {
     rule {
       and {
         cost_category {
-          key = "Business Unit"
-
-          values = ["OCTO"]
-
+          key           = "Business Unit"
+          values        = ["OCTO"]
           match_options = ["EQUALS"]
         }
+      }
 
+      and {
         dimension {
-          key = "LINKED_ACCOUNT_NAME"
-
-          values = local.octo_hosting_account_names
-
+          key           = "LINKED_ACCOUNT_NAME"
+          values        = local.octo_hosting_account_names
           match_options = ["EQUALS"]
         }
       }
@@ -129,10 +119,8 @@ resource "aws_ce_cost_category" "service_area" {
 
     rule {
       cost_category {
-        key = "Business Unit"
-
-        values = ["OCTO"]
-
+        key           = "Business Unit"
+        values        = ["OCTO"]
         match_options = ["EQUALS"]
       }
     }
