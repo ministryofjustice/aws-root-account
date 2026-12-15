@@ -8,7 +8,7 @@ resource "aws_fms_policy" "eu_west_2_shield_advanced_auto_remediate" {
 
   name                               = "shield_advanced_auto_remediate"
   delete_all_policy_resources        = true
-  delete_unused_fm_managed_resources = false
+  delete_unused_fm_managed_resources = true
   exclude_resource_tags              = false
   remediation_enabled                = true
   resource_type_list = [
