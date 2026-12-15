@@ -112,6 +112,14 @@ locals {
       ]
     },
     {
+      github_team        = "legacy-unpaid-work-admin",
+      permission_set_arn = aws_ssoadmin_permission_set.administrator_access.arn,
+      account_ids = [
+        aws_organizations_account.hmpps_cr_unpaid_work_non_production.id,
+      ]
+    },
+
+    {
       github_team        = "hmpps-ems-team",
       permission_set_arn = aws_ssoadmin_permission_set.administrator_access.arn,
       account_ids = [
