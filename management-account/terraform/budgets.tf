@@ -97,7 +97,6 @@ resource "aws_budgets_budget" "laa" {
       aws_organizations_account.laa_development.id,
       aws_organizations_account.laa_shared_services.id,
       aws_organizations_account.laa_staging.id,
-      aws_organizations_account.laa_test.id,
       aws_organizations_account.laa_uat.id,
     ]
   }
