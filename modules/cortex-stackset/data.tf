@@ -34,3 +34,24 @@ data "aws_organizations_organizational_unit_descendant_organizational_units" "co
 
   parent_id = each.value
 }
+
+# Blocked OUs, their child OUs and their accounts, for the explicit Deny in the
+# registration role's organisation-wide read (cortex_registration_org_wide_read).
+data "aws_organizations_organizational_unit" "cortex_blocked" {
+  for_each = local.cortex_blocked_top_level
+
+  parent_id = var.cortex_organization_root_id
+  name      = each.key
+}
+
+data "aws_organizations_organizational_unit_descendant_accounts" "cortex_blocked" {
+  for_each = local.cortex_blocked_top_level
+
+  parent_id = data.aws_organizations_organizational_unit.cortex_blocked[each.key].id
+}
+
+data "aws_organizations_organizational_unit_descendant_organizational_units" "cortex_blocked" {
+  for_each = local.cortex_blocked_top_level
+
+  parent_id = data.aws_organizations_organizational_unit.cortex_blocked[each.key].id
+}

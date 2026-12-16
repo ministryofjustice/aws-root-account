@@ -54,6 +54,10 @@ resource "aws_cloudformation_stack_set" "cortex" {
       error_message = "A target OU path is blocked (cortex_blocked_ou_paths). Remove it from the targets or get approval and unblock it."
     }
     precondition {
+      condition     = !var.cortex_registration_org_wide_read || (length(var.cortex_blocked_ou_paths) > 0 && alltrue([for path in var.cortex_blocked_ou_paths : length(split("/", path)) == 1]))
+      error_message = "Organisation-wide registration read needs at least one blocked path, and every blocked path must be a top-level OU, so the Deny covers it."
+    }
+    precondition {
       condition     = !var.cortex_registry_serverless_scanning_enabled || length(var.cortex_scanner_role_arns) > 0
       error_message = "Registry/serverless scanning needs identifiers.ScannerRoleArn in cortex_scanner_role_arns."
     }

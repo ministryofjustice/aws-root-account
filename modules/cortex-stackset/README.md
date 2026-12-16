@@ -337,6 +337,18 @@ placeholders.
 8. No Cortex notifications reach account owners or engineers.
 9. Run the pilot for five working days before adding OUs.
 
+### Organisation-wide rollout
+
+`organisation-security` targets every top-level OU except the blocked ones
+(`OPG`, and `Organisation Management` while the registration role exists) and
+the closed and disabled account OUs. Listing every OU and account ARN would
+exceed the IAM inline policy size limit, so it sets
+`cortex_registration_org_wide_read = true`: the registration role reads all
+OUs and accounts through wildcard ARNs, with an explicit Deny on the blocked
+OUs, their child OUs and their accounts. Rollout runs up to 50 accounts at once
+and stops after more than 15 failures, as for Wiz. After apply, add the new
+OUs to the Cortex AWS data source scope in the Cortex console.
+
 ### Rollback and hard stop
 
 1. Fastest: delete or disable the AWS data source in the Cortex console. Palo

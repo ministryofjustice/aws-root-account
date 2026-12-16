@@ -259,8 +259,14 @@ locals {
   # OUs and any account that later joins them. Names are resolved to OU IDs at
   # plan time, so no IDs are committed; a misspelt name fails the plan.
   # Example of a nested path: "Platforms & Architecture/Modernisation Platform".
-  # Pilot decision (7 Dec 2026): Technology Services only.
-  cortex_target_ou_paths = ["Technology Services"]
+  # Every top-level OU except the blocked ones and the closed and disabled
+  # account OUs (nothing to scan), as for Wiz. A new top-level OU is added on
+  # the next apply. Pilot (7 Dec 2026) was Technology Services only.
+  cortex_excluded_ou_paths = ["Closed accounts", "Disabled accounts"]
+  cortex_target_ou_paths = sort([
+    for ou in data.aws_organizations_organizational_units.organizational_units.children : ou.name
+    if !contains(concat(local.cortex_blocked_ou_paths, local.cortex_excluded_ou_paths), ou.name)
+  ])
 
   # Deploys the member-account StackSet to the OUs above. Off until the
   # cortex_cloud_connector secret has a value (the secret is created by this
