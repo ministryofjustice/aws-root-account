@@ -163,8 +163,8 @@ AWS Organizations
 | --- | --- | --- |
 | `DescribeOrganization`, `ListAccounts`, `ListRoots` | `*` (these actions cannot be scoped) | The organisation ID and management account, the root, and the ID, name, email and status of every account in the organisation |
 | `ListChildren`, `ListOrganizationalUnitsForParent` | root, ancestor OUs of nested targets, target OUs and their child OUs | The OUs on the way down from the root (needed to reach the target OU), and what is inside the target OUs |
-| `DescribeOrganizationalUnit`, `ListAccountsForParent`, `ListParents`, `ListTagsForResource` | target OUs and their child OUs | Details, accounts and tags of the target OUs only |
-| `DescribeAccount`, `ListParents`, `ListTagsForResource` | accounts in the target OUs | Details and tags of those accounts only |
+| `DescribeOrganizationalUnit`, `ListAccountsForParent`, `ListParents`, `ListPoliciesForTarget`, `ListTagsForResource` | target OUs and their child OUs | Details, accounts, tags and attached SCPs of the target OUs only |
+| `DescribeAccount`, `ListParents`, `ListPoliciesForTarget`, `ListTagsForResource` | accounts in the target OUs | Details, tags and attached SCPs of those accounts only |
 
 So Cortex can still list every account in the organisation through
 `ListAccounts`, but it can only assume a role in the target OU accounts, so
@@ -345,7 +345,9 @@ the closed and disabled account OUs. Listing every OU and account ARN would
 exceed the IAM inline policy size limit, so it sets
 `cortex_registration_org_wide_read = true`: the registration role reads all
 OUs and accounts through wildcard ARNs, with an explicit Deny on the blocked
-OUs, their child OUs and their accounts. Rollout runs up to 50 accounts at once
+OUs, their child OUs and their accounts. Registry and serverless scanning
+(`CortexPlatformScannerRole`, ECR image and Lambda code reads only) is on, as
+for Wiz. Rollout runs up to 50 accounts at once
 and stops after more than 15 failures, as for Wiz. After apply, add the new
 OUs to the Cortex AWS data source scope in the Cortex console.
 

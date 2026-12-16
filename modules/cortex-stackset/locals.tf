@@ -90,7 +90,8 @@ locals {
   #   ancestor OUs of a nested target show the OUs on the way down, which
   #   Cortex needs to reach the target OU.
   # - Everything else is limited to the target OUs, their child OUs and their
-  #   accounts. Accounts that join later are added on the next apply.
+  #   accounts, including which SCPs apply to them (ListPoliciesForTarget).
+  #   Accounts that join later are added on the next apply.
   # In organisation-wide mode the scoped statements are replaced by the
   # wildcard ones and the Deny; empty statements are dropped below.
   cortex_registration_org_statements = [
@@ -109,13 +110,13 @@ locals {
     {
       Sid      = "TargetOUsOnly"
       Effect   = "Allow"
-      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListTagsForResource"]
+      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
       Resource = var.cortex_registration_org_wide_read ? [] : local.cortex_scoped_ou_arns
     },
     {
       Sid      = "TargetAccountsOnly"
       Effect   = "Allow"
-      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListTagsForResource"]
+      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
       Resource = var.cortex_registration_org_wide_read ? [] : local.cortex_scoped_account_arns
     },
     {
@@ -127,13 +128,13 @@ locals {
     {
       Sid      = "AllOUs"
       Effect   = "Allow"
-      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListTagsForResource"]
+      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
       Resource = var.cortex_registration_org_wide_read ? local.cortex_all_ou_arns : []
     },
     {
       Sid      = "AllAccounts"
       Effect   = "Allow"
-      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListTagsForResource"]
+      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
       Resource = var.cortex_registration_org_wide_read ? local.cortex_all_account_arns : []
     },
     {
@@ -141,7 +142,7 @@ locals {
       Effect = "Deny"
       Action = [
         "organizations:DescribeAccount", "organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListChildren",
-        "organizations:ListOrganizationalUnitsForParent", "organizations:ListParents", "organizations:ListTagsForResource",
+        "organizations:ListOrganizationalUnitsForParent", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource",
       ]
       Resource = local.cortex_blocked_arns
     },
