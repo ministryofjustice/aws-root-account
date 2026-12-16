@@ -42,7 +42,6 @@ resource "aws_budgets_budget" "hmpps_delius" {
   cost_filter {
     name = "LinkedAccount"
     values = [
-      aws_organizations_account.alfresco_non_prod.id,
       aws_organizations_account.hmpps_cr_jira_production.id,
       aws_organizations_account.hmpps_cr_unpaid_work_non_production.id,
       aws_organizations_account.hmpps_cr_unpaid_work_production.id,
