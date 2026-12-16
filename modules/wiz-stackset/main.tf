@@ -1,5 +1,5 @@
 # Wiz organisation deployment: HCL-authored CloudFormation, managed by Terraform.
-# Prepared 2026-10-23. Vendor template version: 2026-10-21.
+# Prepared 2026-10-23; updated 2026-12-07. Vendor template version: 2026-11-26.
 # Source: https://wizio-public.s3.amazonaws.com/deployment-v2/aws/wiz-aws-standard.json
 # wiz-aws-standard.json is that source, unmodified; plans fail if its SHA-256
 # differs from wiz_template_sha256, or if the wiz_member_template HCL below does
@@ -297,7 +297,7 @@ output "wiz_role_name" {
 
 locals {
   wiz_template_path   = "${path.module}/wiz-aws-standard.json"
-  wiz_template_sha256 = "4081ebae61dafe47db0f312d0681f6f95b71343038c8637277b35d41756f1ae7"
+  wiz_template_sha256 = "80f88d7304b12adb08894504e3502c4a87a82e7d659c7b40def710340dde3cf6"
   wiz_vendor_template = jsondecode(file(local.wiz_template_path))
   wiz_pinned_version  = local.wiz_member_template.Parameters.WizVersionLastUpdated.Default
 }
@@ -468,6 +468,14 @@ locals {
           },
         ]
       }
+      "VolumeCopyEnabled" = {
+        "Fn::Equals" = [
+          {
+            "Ref" = "VolumeCopy"
+          },
+          "Enabled",
+        ]
+      }
     }
     "Description" = "Wiz AWS standard deployment"
     "Metadata" = {
@@ -482,6 +490,7 @@ locals {
               "ExternalId",
               "RoleARN",
               "LightsailScanning",
+              "VolumeCopy",
               "DataScanning",
               "EKSScanning",
               "WizPolicyNameSuffix",
@@ -555,6 +564,9 @@ locals {
           "S3KMSDecrypt" = {
             "default" = "Enable S3 KMS Decrypt"
           }
+          "VolumeCopy" = {
+            "default" = "Enable Volume Copy"
+          }
           "WizRoleName" = {
             "default" = "Wiz Role Name"
           }
@@ -563,7 +575,7 @@ locals {
       "Tags" = [
         {
           "wiz_file_name"            = "aws/wiz-aws-standard.json"
-          "wiz_version_last_updated" = "2026-10-21"
+          "wiz_version_last_updated" = "2026-11-26"
         },
       ]
     }
@@ -687,6 +699,15 @@ locals {
         "Description" = "Enable Cloud to Code scanning of buckets containing Terraform infrastructure files"
         "Type"        = "String"
       }
+      "VolumeCopy" = {
+        "AllowedValues" = [
+          "Enabled",
+          "Disabled",
+        ]
+        "Default"     = "Disabled"
+        "Description" = "Enable volume copy for disk scanning"
+        "Type"        = "String"
+      }
       "WizPolicyNameSuffix" = {
         "Default"     = ""
         "Description" = "(Optional) Add a suffix to every IAM policy name. This is helpful in the event you are deploying multiple instances of the same stack"
@@ -708,7 +729,7 @@ locals {
         "Type"        = "String"
       }
       "WizVersionLastUpdated" = {
-        "Default"     = "2026-10-21"
+        "Default"     = "2026-11-26"
         "Description" = "Auto-generated. No modification needed."
         "Type"        = "String"
       }
@@ -1211,6 +1232,7 @@ locals {
                   "account:GetContactInformation",
                   "acm-pca:GetCertificateAuthorityCertificate",
                   "acm:GetCertificate",
+                  "agent-registry:GetRegistryRecord",
                   "aiops:ListTagsForResource",
                   "amplify:GetApp",
                   "amplify:GetBackendEnvironment",
@@ -1357,7 +1379,6 @@ locals {
                   "codeconnections:ListHosts",
                   "codeconnections:ListTagsForResource",
                   "codeguru-profiler:ListProfilingGroups",
-                  "codeguru-reviewer:DescribeRepositoryAssociation",
                 ]
                 "Effect"   = "Allow"
                 "Resource" = "*"
@@ -1441,6 +1462,7 @@ locals {
                   "ec2:GetEbsEncryptionByDefault",
                   "kms:CreateKey",
                   "kms:DescribeKey",
+                  "kms:GetKeyLastUsage",
                 ]
                 "Effect"   = "Allow"
                 "Resource" = "*"
@@ -1607,6 +1629,7 @@ locals {
             "Statement" = [
               {
                 "Action" = [
+                  "codeguru-reviewer:DescribeRepositoryAssociation",
                   "codeguru-reviewer:ListRepositoryAssociations",
                   "codepipeline:ListTagsForResource",
                   "codepipeline:ListWebhooks",
@@ -1661,6 +1684,7 @@ locals {
                   "ecr:DescribePullThroughCacheRules",
                   "ecr:GetAuthorizationToken",
                   "ecr:GetDownloadUrlForLayer",
+                  "ecr:ListPullTimeUpdateExclusions",
                   "eks:DescribeAccessEntry",
                   "eks:DescribeClusterVersions",
                   "eks:DescribePodIdentityAssociation",
@@ -1775,17 +1799,23 @@ locals {
                   "kinesis:GetResourcePolicy",
                   "kinesisanalytics:DescribeApplication",
                   "kinesisvideo:GetDataEndpoint",
+                  "lakeformation:GetDataLakeSettings",
                   "lambda:GetFunction",
                   "lambda:GetLayerVersion",
                   "lex:DescribeBotVersion",
                   "lex:ListTagsForResource",
-                  "lex:ListTestSets",
-                  "lightsail:GetCertificates",
-                  "lightsail:GetDiskSnapshot",
                 ]
                 "Effect"   = "Allow"
                 "Resource" = "*"
                 "Sid"      = "WizFullPolicy2"
+              },
+              {
+                "Action" = [
+                  "ecr:RegisterPullTimeUpdateExclusion",
+                ]
+                "Effect"   = "Allow"
+                "Resource" = "*"
+                "Sid"      = "WizEcrPullTimeUpdateExclusion"
               },
               {
                 "Fn::If" = [
@@ -1824,6 +1854,9 @@ locals {
             "Statement" = [
               {
                 "Action" = [
+                  "lex:ListTestSets",
+                  "lightsail:GetCertificates",
+                  "lightsail:GetDiskSnapshot",
                   "lightsail:GetDistributions",
                   "lightsail:GetDomain",
                   "lightsail:GetDomains",
@@ -1995,9 +2028,6 @@ locals {
                   "s3tables:GetTable",
                   "s3tables:GetTableBucketEncryption",
                   "s3tables:GetTableBucketMetricsConfiguration",
-                  "s3tables:ListTagsForResource",
-                  "s3vectors:ListTagsForResource",
-                  "scheduler:GetSchedule",
                 ]
                 "Effect"   = "Allow"
                 "Resource" = "*"
@@ -2023,6 +2053,9 @@ locals {
             "Statement" = [
               {
                 "Action" = [
+                  "s3tables:ListTagsForResource",
+                  "s3vectors:ListTagsForResource",
+                  "scheduler:GetSchedule",
                   "scheduler:ListSchedules",
                   "scheduler:ListTagsForResource",
                   "securitylake:GetDataLakeSources",
@@ -2290,6 +2323,124 @@ locals {
                   },
                 ]
                 "Sid" = "WizTerraformBucketAccess"
+              },
+            ]
+            "Version" = "2012-10-17"
+          }
+          "Roles" = [
+            {
+              "Ref" = "Role"
+            },
+          ]
+        }
+        "Type" = "AWS::IAM::ManagedPolicy"
+      }
+      "WizWorkloadScanningPolicy" = {
+        "Condition" = "VolumeCopyEnabled"
+        "Properties" = {
+          "ManagedPolicyName" = {
+            "Fn::Sub" = "WizWorkloadScanningPolicy$${WizPolicyNameSuffix}"
+          }
+          "PolicyDocument" = {
+            "Statement" = [
+              {
+                "Action" = [
+                  "ram:CreateResourceShare",
+                ]
+                "Condition" = {
+                  "StringEquals" = {
+                    "aws:RequestTag/wiz"        = "auto-gen-resource-share"
+                    "ram:RequestedResourceType" = "ec2:Volume"
+                  }
+                  "StringLike" = {
+                    "ram:ResourceShareName" = "wiz-autogen-volcopy-*"
+                  }
+                }
+                "Effect"   = "Allow"
+                "Resource" = "*"
+                "Sid"      = "WizVolumeCopyCreateShare"
+              },
+              {
+                "Action" = [
+                  "ram:CreateResourceShare",
+                ]
+                "Condition" = {
+                  "Null" = {
+                    "ram:Principal" = "false"
+                  }
+                  "StringEquals" = {
+                    "aws:RequestTag/wiz" = "auto-gen-resource-share"
+                  }
+                  "StringEqualsIfExists" = {
+                    "ram:RequestedResourceType" = "ec2:Volume"
+                  }
+                  "StringLike" = {
+                    "ram:ResourceShareName" = "wiz-autogen-volcopy-*"
+                  }
+                }
+                "Effect"   = "Allow"
+                "Resource" = "*"
+                "Sid"      = "WizVolumeCopyAddSharePrincipal"
+              },
+              {
+                "Action" = [
+                  "ram:TagResource",
+                ]
+                "Condition" = {
+                  "StringEquals" = {
+                    "aws:RequestTag/wiz" = "auto-gen-resource-share"
+                  }
+                  "StringLike" = {
+                    "ram:ResourceShareName" = "wiz-autogen-volcopy-*"
+                  }
+                }
+                "Effect"   = "Allow"
+                "Resource" = "*"
+                "Sid"      = "WizVolumeCopyTagShare"
+              },
+              {
+                "Action" = [
+                  "ram:DeleteResourceShare",
+                ]
+                "Condition" = {
+                  "StringEquals" = {
+                    "aws:ResourceTag/wiz" = "auto-gen-resource-share"
+                  }
+                  "StringLike" = {
+                    "ram:ResourceShareName" = "wiz-autogen-volcopy-*"
+                  }
+                }
+                "Effect"   = "Allow"
+                "Resource" = "*"
+                "Sid"      = "WizVolumeCopyDeleteShare"
+              },
+              {
+                "Action" = [
+                  "ram:GetResourceShareAssociations",
+                  "ram:GetResourceShares",
+                ]
+                "Effect"   = "Allow"
+                "Resource" = "*"
+                "Sid"      = "WizVolumeCopyListShares"
+              },
+              {
+                "Action" = [
+                  "ec2:DeleteResourcePolicy",
+                  "ec2:GetResourcePolicy",
+                  "ec2:PutResourcePolicy",
+                ]
+                "Condition" = {
+                  "ForAnyValue:StringEquals" = {
+                    "aws:CalledVia" = [
+                      "ram.amazonaws.com",
+                    ]
+                  }
+                }
+                "Effect" = "Allow"
+                "Resource" = {
+                  "Fn::Sub" = "arn:$${AWS::Partition}:ec2:*:*:volume/*"
+                }
+                "Sid" = "WizVolumeCopyVolumePolicy"
               },
             ]
             "Version" = "2012-10-17"

@@ -24,7 +24,7 @@ run "vendor_defaults" {
 
   assert {
     condition = alltrue([
-      for name in ["DataScanning", "EKSScanning", "LightsailScanning", "S3InventoryScanning"] :
+      for name in ["DataScanning", "EKSScanning", "LightsailScanning", "S3InventoryScanning", "VolumeCopy"] :
       aws_cloudformation_stack_set.wiz.parameters[name] == "Disabled"
     ])
     error_message = "Vendor-disabled features must remain disabled."
