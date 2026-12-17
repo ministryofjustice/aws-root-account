@@ -447,3 +447,72 @@ run "equality_detects_parameter_attribute_change" {
     error_message = "Dropping NoEcho from ExternalID must break the template equality check."
   }
 }
+
+# Organisation-wide read, as configured in organisation-security: wildcard OU
+# and account ARNs, and an explicit Deny on the blocked OUs and their accounts.
+run "registration_policy_org_wide" {
+  command = plan
+
+  variables {
+    cortex_target_ou_paths            = ["Technology Services", "Platforms & Architecture"]
+    cortex_blocked_ou_paths           = ["OPG"]
+    cortex_registration_org_wide_read = true
+  }
+
+  override_data {
+    target = data.aws_organizations_organizational_unit.cortex_blocked["OPG"]
+    values = { id = "ou-oooo-55555555", arn = "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-oooo-55555555" }
+  }
+
+  override_data {
+    target = data.aws_organizations_organizational_unit_descendant_accounts.cortex_blocked["OPG"]
+    values = {
+      accounts = [
+        { arn = "arn:aws:organizations::111111111111:account/o-abcdefghij/444444444444", id = "444444444444", name = "opg-a", email = "o@example.com", status = "ACTIVE", state = "ACTIVE", joined_method = "CREATED", joined_timestamp = "2026-01-01T00:00:00Z" },
+      ]
+    }
+  }
+
+  assert {
+    condition = toset([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Sid]) == toset([
+      "OrganisationWideNoResourceScoping", "WalkAllOUs", "AllOUs", "AllAccounts", "DenyBlockedOUs",
+    ])
+    error_message = "Organisation-wide mode must replace the scoped statements with the wildcard ones and the Deny."
+  }
+
+  assert {
+    condition = (
+      one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "AllAccounts"]) == ["arn:aws:organizations::111111111111:account/o-abcdefghij/*"] &&
+      one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "AllOUs"]) == ["arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-*"]
+    )
+    error_message = "Wildcard ARNs must be built from the organisation root ARN."
+  }
+
+  assert {
+    condition = toset(one([for st in jsondecode(output.cortex_registration_org_policy_json).Statement : st.Resource if st.Sid == "DenyBlockedOUs"])) == toset([
+      "arn:aws:organizations::111111111111:ou/o-abcdefghij/ou-oooo-55555555",
+      "arn:aws:organizations::111111111111:account/o-abcdefghij/444444444444",
+    ])
+    error_message = "The Deny must cover the blocked OU and its accounts."
+  }
+
+  assert {
+    condition = alltrue([
+      for st in jsondecode(output.cortex_registration_org_policy_json).Statement :
+      alltrue([for a in st.Action : startswith(a, "organizations:Describe") || startswith(a, "organizations:List")])
+    ])
+    error_message = "The registration policy must be Organizations read-only."
+  }
+}
+
+run "reject_org_wide_nested_blocked" {
+  command = plan
+
+  variables {
+    cortex_target_ou_paths            = ["Technology Services"]
+    cortex_blocked_ou_paths           = ["Platforms & Architecture/Cloud Platform"]
+    cortex_registration_org_wide_read = true
+  }
+
+  expect_failures = [aws_cloudformation_stack_set.cortex]
+}
