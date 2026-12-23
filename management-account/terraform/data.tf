@@ -7,5 +7,3 @@ data "aws_kms_alias" "organisation_cloudtrail" {
   provider = aws.organisation-security-eu-west-2
   name     = "alias/${local.organisation_cloudtrail_name}"
 }
-
-data "aws_ssoadmin_instances" "moj" {}

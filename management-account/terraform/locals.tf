@@ -119,25 +119,6 @@ locals {
     source-code            = "github.com/ministryofjustice/aws-root-account"
   }
 
-  # SSO
-  sso = {
-    email_suffix        = "@digital.justice.gov.uk"
-    region              = "eu-west-2"
-    github_organisation = "ministryofjustice"
-    auth0_tenant_domain = "ministryofjustice.eu.auth0.com"
-    auth0_saml          = sensitive(jsondecode(data.aws_secretsmanager_secret_version.auth0_saml.secret_string))
-    github_saml         = sensitive(jsondecode(data.aws_secretsmanager_secret_version.github_saml.secret_string))
-    aws_saml            = sensitive(jsondecode(data.aws_secretsmanager_secret_version.aws_saml.secret_string))
-    azure_entraid_oidc  = sensitive(jsondecode(data.aws_secretsmanager_secret_version.azure_entraid_oidc.secret_string))
-  }
-
-  # Azure Auth Details
-  azure = {
-    tenant_id     = jsondecode(data.aws_secretsmanager_secret_version.azure_aws_connectivity_details.secret_string)["AZURE_TENANT_ID"]
-    client_id     = jsondecode(data.aws_secretsmanager_secret_version.azure_aws_connectivity_details.secret_string)["AZURE_CLIENT_ID"]
-    client_secret = jsondecode(data.aws_secretsmanager_secret_version.azure_aws_connectivity_details.secret_string)["AZURE_CLIENT_SECRET"]
-  }
-
   # Cost Allocation Tags
   active_tags = [
     "app.kubernetes.io/name",
@@ -168,17 +149,6 @@ locals {
     "stack",
     "Stack"
   ]
-  # LAA Data Location locals
-
-
-  laa_lz_data_locations = try(jsondecode(data.aws_secretsmanager_secret_version.laa_lz_data_locations_version.secret_string).locations, [])
-  laa_lz_data_locations_resources = flatten([
-    for location in local.laa_lz_data_locations : [
-      "arn:aws:s3:::${location}",
-      "arn:aws:s3:::${location}/*"
-    ]
-  ])
-
   # Organisation CloudTrail (S3 delivery to organisation-security, for Wiz)
   organisation_cloudtrail_name        = "organisation-cloudtrail"
   organisation_cloudtrail_bucket_name = "moj-organisation-cloudtrail"

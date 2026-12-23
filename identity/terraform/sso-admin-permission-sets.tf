@@ -989,10 +989,10 @@ data "aws_iam_policy_document" "network_automation_support_operator" {
       "ecs:DescribeTasks"
     ]
     resources = [
-      "arn:aws:ecs:eu-west-2:${aws_organizations_account.moj_official_development.id}:cluster/*",
-      "arn:aws:ecs:eu-west-2:${aws_organizations_account.moj_official_development.id}:task/*/*",
-      "arn:aws:ecs:eu-west-2:${aws_organizations_account.moj_official_preproduction.id}:cluster/*",
-      "arn:aws:ecs:eu-west-2:${aws_organizations_account.moj_official_preproduction.id}:task/*/*"
+      "arn:aws:ecs:eu-west-2:${local.organisation_account_ids.moj_official_development}:cluster/*",
+      "arn:aws:ecs:eu-west-2:${local.organisation_account_ids.moj_official_development}:task/*/*",
+      "arn:aws:ecs:eu-west-2:${local.organisation_account_ids.moj_official_preproduction}:cluster/*",
+      "arn:aws:ecs:eu-west-2:${local.organisation_account_ids.moj_official_preproduction}:task/*/*"
     ]
   }
 }

@@ -1,6 +1,6 @@
 # Resources for the periodic GitHub team -> AWS IAM Identity Center sync (v2).
 #
-# The GitHub App private key (JSON) secret is declared in secrets-manager.tf.
+# The GitHub App private key (JSON) secret is declared in sso-scim-secrets.tf.
 # This file holds the audit-log cursor parameter; the module call (pinned to a
 # tagged release of moj-terraform-github-periodic-sync) is added once published.
 
