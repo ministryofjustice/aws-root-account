@@ -171,7 +171,7 @@ module "organisation_cloudtrail_s3_bucket" {
   #checkov:skip=CKV_TF_1:Module registry does not support commit hashes for versions
   #checkov:skip=CKV_TF_2:Module registry does not support tags for versions
   source  = "terraform-aws-modules/s3-bucket/aws"
-  version = "5.17.0"
+  version = "5.18.0"
 
   # Fixed name (no account ID) so the Wiz connector can reference it.
   bucket        = local.organisation_cloudtrail_bucket_name
