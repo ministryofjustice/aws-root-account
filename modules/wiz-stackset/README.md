@@ -20,11 +20,11 @@ an existing MoJ OU. Enabling the StackSet with this placeholder fails validation
 
 ## Vendor Defaults
 
-The member-account StackSet uses Wiz's `2026-10-21` standard AWS template:
+The member-account StackSet uses Wiz's `2026-11-26` standard AWS template:
 <https://wizio-public.s3.amazonaws.com/deployment-v2/aws/wiz-aws-standard.json>.
 The deployed template is the HCL `wiz_member_template` local in `main.tf`. The
 vendor file is also committed unmodified as `wiz-aws-standard.json`, with SHA-256
-`4081ebae61dafe47db0f312d0681f6f95b71343038c8637277b35d41756f1ae7`. It is not
+`80f88d7304b12adb08894504e3502c4a87a82e7d659c7b40def710340dde3cf6`. It is not
 deployed; it makes the HCL verifiable. Plans fail if:
 
 - the committed file no longer matches that checksum, or
@@ -57,6 +57,7 @@ This module retains the supplied vendor feature defaults:
 | EKS scanning | Disabled |
 | Lightsail scanning | Disabled |
 | S3 inventory scanning | Disabled |
+| Volume copy | Disabled |
 
 This is **not a read-only/configuration-only role**. The baseline policy also
 permits snapshot/volume creation, snapshot sharing and KMS operations, even when
