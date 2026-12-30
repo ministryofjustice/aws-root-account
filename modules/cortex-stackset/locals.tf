@@ -67,6 +67,22 @@ locals {
     for path, d in data.aws_organizations_organizational_unit_descendant_accounts.cortex_target : d.accounts[*].arn
   ]))
 
+  # Organisation-wide read (cortex_registration_org_wide_read): wildcard OU and
+  # account ARNs built from the root ARN, so nothing grows with the number of
+  # accounts, and an explicit Deny on the blocked OUs, their child OUs and
+  # their accounts. Blocked paths must be top-level OUs in this mode.
+  cortex_blocked_top_level = var.cortex_registration_org_wide_read ? toset([
+    for path in var.cortex_blocked_ou_paths : trimspace(path)
+  ]) : toset([])
+  cortex_org_arn_parts    = regex("^(arn:aws:organizations::[0-9]{12}):root/(o-[a-z0-9]{10,32})/", var.cortex_organization_root_arn)
+  cortex_all_ou_arns      = ["${local.cortex_org_arn_parts[0]}:ou/${local.cortex_org_arn_parts[1]}/ou-*"]
+  cortex_all_account_arns = ["${local.cortex_org_arn_parts[0]}:account/${local.cortex_org_arn_parts[1]}/*"]
+  cortex_blocked_arns = distinct(concat(
+    [for name, ou in data.aws_organizations_organizational_unit.cortex_blocked : ou.arn],
+    flatten([for name, d in data.aws_organizations_organizational_unit_descendant_organizational_units.cortex_blocked : d.children[*].arn]),
+    flatten([for name, d in data.aws_organizations_organizational_unit_descendant_accounts.cortex_blocked : d.accounts[*].arn]),
+  ))
+
   # Organizations read for the registration role, scoped as far as IAM allows
   # (Service Authorization Reference for AWS Organizations):
   # - DescribeOrganization, ListRoots, ListAccounts take no resource: org-wide.
@@ -74,7 +90,10 @@ locals {
   #   ancestor OUs of a nested target show the OUs on the way down, which
   #   Cortex needs to reach the target OU.
   # - Everything else is limited to the target OUs, their child OUs and their
-  #   accounts. Accounts that join later are added on the next apply.
+  #   accounts, including which SCPs apply to them (ListPoliciesForTarget).
+  #   Accounts that join later are added on the next apply.
+  # In organisation-wide mode the scoped statements are replaced by the
+  # wildcard ones and the Deny; empty statements are dropped below.
   cortex_registration_org_statements = [
     {
       Sid      = "OrganisationWideNoResourceScoping"
@@ -86,19 +105,46 @@ locals {
       Sid      = "WalkFromRootToTargetOUs"
       Effect   = "Allow"
       Action   = ["organizations:ListChildren", "organizations:ListOrganizationalUnitsForParent"]
-      Resource = concat([var.cortex_organization_root_arn], local.cortex_ancestor_ou_arns, local.cortex_scoped_ou_arns)
+      Resource = var.cortex_registration_org_wide_read ? [] : concat([var.cortex_organization_root_arn], local.cortex_ancestor_ou_arns, local.cortex_scoped_ou_arns)
     },
     {
       Sid      = "TargetOUsOnly"
       Effect   = "Allow"
-      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListTagsForResource"]
-      Resource = local.cortex_scoped_ou_arns
+      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
+      Resource = var.cortex_registration_org_wide_read ? [] : local.cortex_scoped_ou_arns
     },
     {
       Sid      = "TargetAccountsOnly"
       Effect   = "Allow"
-      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListTagsForResource"]
-      Resource = local.cortex_scoped_account_arns
+      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
+      Resource = var.cortex_registration_org_wide_read ? [] : local.cortex_scoped_account_arns
+    },
+    {
+      Sid      = "WalkAllOUs"
+      Effect   = "Allow"
+      Action   = ["organizations:ListChildren", "organizations:ListOrganizationalUnitsForParent"]
+      Resource = var.cortex_registration_org_wide_read ? concat([var.cortex_organization_root_arn], local.cortex_all_ou_arns) : []
+    },
+    {
+      Sid      = "AllOUs"
+      Effect   = "Allow"
+      Action   = ["organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
+      Resource = var.cortex_registration_org_wide_read ? local.cortex_all_ou_arns : []
+    },
+    {
+      Sid      = "AllAccounts"
+      Effect   = "Allow"
+      Action   = ["organizations:DescribeAccount", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource"]
+      Resource = var.cortex_registration_org_wide_read ? local.cortex_all_account_arns : []
+    },
+    {
+      Sid    = "DenyBlockedOUs"
+      Effect = "Deny"
+      Action = [
+        "organizations:DescribeAccount", "organizations:DescribeOrganizationalUnit", "organizations:ListAccountsForParent", "organizations:ListChildren",
+        "organizations:ListOrganizationalUnitsForParent", "organizations:ListParents", "organizations:ListPoliciesForTarget", "organizations:ListTagsForResource",
+      ]
+      Resource = local.cortex_blocked_arns
     },
   ]
 

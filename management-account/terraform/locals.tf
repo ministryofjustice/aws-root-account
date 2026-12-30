@@ -3,37 +3,41 @@ locals {
     is-production = false
   }
   tags_business_units = {
-    cica = merge(local.tags_default, {
+    "central digital" = merge(local.tags_default, {
+      business-unit = "Central Digital"
+    })
+    "cica" = merge(local.tags_default, {
       business-unit = "CICA"
     })
-    hmcts = merge(local.tags_default, {
+    "hmcts" = merge(local.tags_default, {
       business-unit = "HMCTS"
     })
-    hmpps = merge(local.tags_default, {
+    "hmpps" = merge(local.tags_default, {
       business-unit = "HMPPS"
     })
-    hq = merge(local.tags_default, {
+    "hq" = merge(local.tags_default, {
       business-unit = "HQ"
     })
-    laa = merge(local.tags_default, {
+    "justice ai unit" = merge(local.tags_default, {
+      business-unit = "Justice AI Unit"
+    })
+    "laa" = merge(local.tags_default, {
       business-unit = "LAA"
     })
-    opg = merge(local.tags_default, {
+    "octo" = merge(local.tags_default, {
+      business-unit = "OCTO"
+    })
+    "opg" = merge(local.tags_default, {
       business-unit = "OPG"
     })
-    platforms = merge(local.tags_default, {
+    "platforms" = merge(local.tags_default, {
       business-unit = "Platforms"
     })
-    yjb = merge(local.tags_default, {
+    "technology services" = merge(local.tags_default, {
+      business-unit = "Technology Services"
+    })
+    "yjb" = merge(local.tags_default, {
       business-unit = "YJB"
-    })
-  }
-  tags_service_areas = {
-    hosting = merge(local.tags_default, {
-      service-area = "Hosting"
-    })
-    unallocated = merge(local.tags_default, {
-      service-area = "Unallocated"
     })
   }
   github_repository = "github.com/ministryofjustice/aws-root-account/blob/main"
@@ -115,25 +119,6 @@ locals {
     source-code            = "github.com/ministryofjustice/aws-root-account"
   }
 
-  # SSO
-  sso = {
-    email_suffix        = "@digital.justice.gov.uk"
-    region              = "eu-west-2"
-    github_organisation = "ministryofjustice"
-    auth0_tenant_domain = "ministryofjustice.eu.auth0.com"
-    auth0_saml          = sensitive(jsondecode(data.aws_secretsmanager_secret_version.auth0_saml.secret_string))
-    github_saml         = sensitive(jsondecode(data.aws_secretsmanager_secret_version.github_saml.secret_string))
-    aws_saml            = sensitive(jsondecode(data.aws_secretsmanager_secret_version.aws_saml.secret_string))
-    azure_entraid_oidc  = sensitive(jsondecode(data.aws_secretsmanager_secret_version.azure_entraid_oidc.secret_string))
-  }
-
-  # Azure Auth Details
-  azure = {
-    tenant_id     = jsondecode(data.aws_secretsmanager_secret_version.azure_aws_connectivity_details.secret_string)["AZURE_TENANT_ID"]
-    client_id     = jsondecode(data.aws_secretsmanager_secret_version.azure_aws_connectivity_details.secret_string)["AZURE_CLIENT_ID"]
-    client_secret = jsondecode(data.aws_secretsmanager_secret_version.azure_aws_connectivity_details.secret_string)["AZURE_CLIENT_SECRET"]
-  }
-
   # Cost Allocation Tags
   active_tags = [
     "app.kubernetes.io/name",
@@ -164,17 +149,6 @@ locals {
     "stack",
     "Stack"
   ]
-  # LAA Data Location locals
-
-
-  laa_lz_data_locations = try(jsondecode(data.aws_secretsmanager_secret_version.laa_lz_data_locations_version.secret_string).locations, [])
-  laa_lz_data_locations_resources = flatten([
-    for location in local.laa_lz_data_locations : [
-      "arn:aws:s3:::${location}",
-      "arn:aws:s3:::${location}/*"
-    ]
-  ])
-
   # Organisation CloudTrail (S3 delivery to organisation-security, for Wiz)
   organisation_cloudtrail_name        = "organisation-cloudtrail"
   organisation_cloudtrail_bucket_name = "moj-organisation-cloudtrail"
@@ -184,4 +158,93 @@ locals {
       component = "Security"
     }
   )
+
+  # Locals for Service Area Cost Categfory Mapping for COAT Showback Reporting
+  # Business Unit to Service Area Mappings
+  service_area_business_unit_mappings = {
+    "HMPPS"               = "HMPPS Service Areas"
+    "LAA"                 = "LAA Service Areas"
+    "Technology Services" = "Technology Services Service Areas"
+    "OPG"                 = "OPG Service Areas"
+    "Central Digital"     = "Central Digital Service Areas"
+    "HMCTS"               = "HMCTS Service Areas"
+    "CICA"                = "CICA Service Areas"
+    "YJB"                 = "YJB Service Areas"    
+    "Justice AI Unit"     = "Justice AI Unit Service Areas"
+    "HQ"                  = "HQ Service Areas"
+  }
+
+  # OCTO Account Name for untaggable Hosting resource allocation
+  octo_hosting_account_names = [
+    "Cloud Platform",
+    "Cloud Platform Ephemeral Test",
+    "cloud-platform-development",
+    "cloud-platform-live",
+    "cloud-platform-live-development",
+    "cloud-platform-live-preproduction",
+    "cloud-platform-live-production",
+    "cloud-platform-live-test",
+    "cloud-platform-non-live-development",
+    "cloud-platform-non-live-preproduction",
+    "cloud-platform-non-live-production",
+    "cloud-platform-non-live-test",
+    "cloud-platform-nonlive",
+    "cloud-platform-preproduction",
+    "coat-development",
+    "coat-production",
+    "container-platform-cd-live",
+    "container-platform-cd-nonlive",
+    "container-platform-hmpps-live",
+    "container-platform-hmpps-nonlive",
+    "container-platform-laa-live",
+    "container-platform-laa-nonlive",
+    "container-platform-octo-live",
+    "container-platform-octo-nonlive",
+    "cooker-development",
+    "core-logging",
+    "core-network-services",
+    "core-security",
+    "core-shared-services",
+    "core-shared-services-development",
+    "core-vpc-development",
+    "core-vpc-preproduction",
+    "core-vpc-production",
+    "core-vpc-sandbox",
+    "core-vpc-test",
+    "example-development",
+    "Justice Engineering AI Services",
+    "long-term-storage-production",
+    "Modernisation Platform",
+    "MoJ Digital Services",
+    "MOJ Master",
+    "observability-platform-development",
+    "observability-platform-production",
+    "octo-development",
+    "octo-engineering-ai-enablement-development",
+    "octo-engineering-ai-enablement-production",
+    "sprinkler-development",
+    "testing-test",
+    "platform-operations-development",
+    "platform-operations-production"
+  ]
+
+  all_aws_accounts_with_service_area_tag = {
+      for k, v in data.awscc_organizations_account.all :
+      k => {
+        id = v.id
+        service_area = coalesce(
+          one(flatten([
+            for tag in coalesce(v.tags, []) :
+            tag.value if tag.key == "service-area"
+          ])),
+          "Unallocated"
+        )
+      }
+    }
+
+    octo_hosting_account_ids = [
+      for k, v in local.all_aws_accounts_with_service_area_tag :     
+      v.id
+      if lower(v.service_area) == "hosting"
+    ]
 }

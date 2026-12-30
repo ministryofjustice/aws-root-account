@@ -1,6 +1,6 @@
 module "sso" {
   # tflint-ignore: terraform_module_pinned_source
-  source                            = "github.com/ministryofjustice/moj-terraform-aws-sso?ref=7f8237e7c2c57728c7c6101c822fea22a894cf64" # v4.0.0
+  source                            = "github.com/ministryofjustice/moj-terraform-aws-sso?ref=4b09bf305c8d3336862ad879a38af94009933a25" # v4.1.0
   auth0_allowed_domains             = local.sso.email_suffix
   auth0_aws_sso_acs_urls            = sensitive(local.sso.aws_saml.acs_urls)
   auth0_client_id                   = sensitive(local.sso.auth0_saml.client_id)

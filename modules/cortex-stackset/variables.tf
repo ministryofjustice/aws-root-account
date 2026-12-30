@@ -49,6 +49,12 @@ variable "cortex_blocked_ou_paths" {
   description = "OU name paths that must never be reached: targets equal to, below or above these fail (e.g. OPG until its approval)."
 }
 
+variable "cortex_registration_org_wide_read" {
+  type        = bool
+  default     = false
+  description = "Let the registration role read every OU and account except those in cortex_blocked_ou_paths, using wildcard ARNs and an explicit Deny, instead of listing each target OU and account. Needed when most of the organisation is targeted: the listed ARNs would exceed the IAM inline policy size limit. Blocked paths must then be top-level OUs."
+}
+
 variable "cortex_external_id" {
   type        = string
   sensitive   = true

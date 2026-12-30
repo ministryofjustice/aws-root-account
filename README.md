@@ -23,11 +23,15 @@ This repository also manages the following services:
 ```sh
 .
 ├── .github/                            # Issue templates, workflows (CI/CD), CODEOWNERS, etc.
-├── management-account/                 # IaC for Managment Account. Contains configuration Organisations, Identity Centre, Cost and Billing etc.
+├── identity/                           # Organisation Identity Center
+├── management-account/                 # IaC for the management account, Organisations, Cost and Billing
 ├── modules/                            # Reusable Terraform modules for creating common AWS resources
 ├── organisation-security/              # IaC for Organisation Security Account. Contains configuration for GuardDuty, SecurityHub etc.
 └── scripts/                            # Utility scripts for managing AWS Organization
 ```
+
+The [Identity Center migration](identity/README.md) transfers resource ownership
+without recreating resources.
 
 ## 👥 Ownership & Support
 

@@ -3,6 +3,12 @@
 This directory holds the [Terraform](https://terraform.io) for the MOJ's
 [AWS Organizations](https://aws.amazon.com/organizations/) management account.
 
+During the [staged identity migration](../identity/README.md), QuickSight groups,
+Identity Center administration IAM, permission sets, account assignments, SCIM
+integrations, monitoring and Auth0 have moved to the identity root without
+destruction. The `identity_center_dependencies` output supports the identity
+root.
+
 ## Organisation CloudTrail
 
 The organisation-wide CloudTrail trail is configured to pause logging on apply

@@ -90,6 +90,9 @@ resource "awscc_bcmdataexports_export" "coh_no_ri_sp_export" {
     data_query = {
       query_statement = <<-EOF
         SELECT 
+            account_id,
+            account_name,
+            resource_arn,
             action_type,
             currency_code,
             current_resource_details,
@@ -111,7 +114,8 @@ resource "awscc_bcmdataexports_export" "coh_no_ri_sp_export" {
             recommended_resource_type,
             region,
             restart_needed,
-            rollback_possible
+            rollback_possible,
+            tags
         FROM COST_OPTIMIZATION_RECOMMENDATIONS
         WHERE current_resource_type NOT IN (
             'ComputeSavingsPlans',

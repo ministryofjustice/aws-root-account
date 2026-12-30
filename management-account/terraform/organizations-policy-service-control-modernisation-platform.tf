@@ -462,8 +462,7 @@ data "aws_iam_policy_document" "mp_protect_secure_baselines" {
     condition {
       test     = "StringEquals"
       variable = "aws:ResourceAccount"
-      # Pilot in sandbox before expanding to local.mp_core_account_ids.
-      values = [local.accounts.active_only["core-vpc-sandbox"]]
+      values   = local.mp_core_account_ids
     }
 
     condition {

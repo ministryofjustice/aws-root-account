@@ -2,27 +2,6 @@ locals {
   tags_delius = local.tags_business_units.hmpps
 }
 
-resource "aws_organizations_account" "alfresco_non_prod" {
-  name                       = "Alfresco non-prod"
-  email                      = replace(local.aws_account_email_addresses_template, "{email}", "alfresco_non_prod")
-  iam_user_access_to_billing = "ALLOW"
-  parent_id                  = aws_organizations_organizational_unit.hmpps_delius.id
-  close_on_deletion          = true
-
-  tags = merge(local.tags_delius, {
-
-  })
-
-  lifecycle {
-    ignore_changes = [
-      email,
-      iam_user_access_to_billing,
-      name,
-      role_name,
-    ]
-  }
-}
-
 resource "aws_organizations_account" "hmpps_delius_mis_non_prod" {
   name                       = "HMPPS Delius MIS non prod"
   email                      = replace(local.aws_account_email_addresses_template, "{email}", "hmpps-delius-mis-non-prod")

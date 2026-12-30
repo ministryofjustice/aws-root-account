@@ -1,3 +1,5 @@
+data "aws_ssoadmin_instances" "moj" {}
+
 resource "aws_identitystore_group" "analytical_platform_qs_readers" {
   display_name      = "azure-aws-sso-analytical-platform-qs-readers"
   description       = "Analytical Platform QuickSight Readers (membership managed via AP Control Panel)"
